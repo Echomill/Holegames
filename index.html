@@ -112,6 +112,7 @@
     // ==========================================
     const TOTAL_TIME = 207;
     const GROUND_SIZE = 64;
+    const PLAY_HALF = 19;     // 可活动区域半宽（3D奶油围栏内部）
     const MAX_LEVEL = 6;
 
     const LEVEL_THRESHOLDS = [0, 50, 100, 200, 400, 600];
@@ -126,26 +127,39 @@
     ];
 
     // ==========================================
-    // 场景
+    // 场景与光影
     // ==========================================
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xffdfec); // 和背景图粉边协调
+    scene.background = new THREE.Color(0xffdfec);
 
     const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 300);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.95));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
-    dirLight.position.set(12, 24, 10);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.68));
+    const hemi = new THREE.HemisphereLight(0xfff5fa, 0xffc9de, 0.45);
+    scene.add(hemi);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    dirLight.position.set(16, 28, 14);
     dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.left = -28;
+    dirLight.shadow.camera.right = 28;
+    dirLight.shadow.camera.top = 28;
+    dirLight.shadow.camera.bottom = -28;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 80;
+    dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
 
     // ==========================================
-    // 地图与外部过渡
+    // 地图与外部背景
     // ==========================================
     const outerPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(300, 300),
@@ -155,12 +169,13 @@
     outerPlane.position.y = -0.06;
     scene.add(outerPlane);
 
-    const groundMat = new THREE.MeshBasicMaterial({ color: 0xfff3dc });
+    // 地面改成可接收阴影，立体奶油围栏才会投射阴影
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0xfff3dc, roughness: 0.92 });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), groundMat);
     ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
     scene.add(ground);
 
-    // 加载背景图（优先 map.png，失败自动尝试 map.jpg，带防缓存参数）
     const texLoader = new THREE.TextureLoader();
     function applyMapTexture(tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -170,15 +185,160 @@
       groundMat.needsUpdate = true;
     }
     texLoader.load(
-      './map.png?v=3',
+      './map.png?v=4',
       applyMapTexture,
       undefined,
       () => {
-        texLoader.load('./map.jpg?v=3', applyMapTexture, undefined, () => {
-          console.warn('map.png / map.jpg 都没加载到，请检查仓库文件名是否为 map.png');
+        texLoader.load('./map.jpg?v=4', applyMapTexture, undefined, () => {
+          console.warn('map.png / map.jpg 都没加载到');
         });
       }
     );
+
+    // ==========================================
+    // 3D 立体奶油围栏
+    // ==========================================
+    function buildCreamFence() {
+      const fenceGroup = new THREE.Group();
+      const fenceHalf = PLAY_HALF + 0.75;
+
+      // 收集围栏位置
+      const spots = [];
+      const step = 1.45;
+
+      for (let x = -fenceHalf; x <= fenceHalf + 0.01; x += step) {
+        spots.push({ x, z: -fenceHalf, rot: 0 });
+        spots.push({ x, z: fenceHalf, rot: Math.PI });
+      }
+      for (let z = -fenceHalf + step; z <= fenceHalf - step + 0.01; z += step) {
+        spots.push({ x: -fenceHalf, z, rot: Math.PI / 2 });
+        spots.push({ x: fenceHalf, z, rot: -Math.PI / 2 });
+      }
+
+      const count = spots.length;
+
+      // 奶油扭纹主体（环面）
+      const creamMat = new THREE.MeshStandardMaterial({
+        color: 0xfff7e8,
+        roughness: 0.38,
+        metalness: 0.02
+      });
+      const creamGeo = new THREE.TorusGeometry(0.46, 0.24, 10, 16);
+      const creamInst = new THREE.InstancedMesh(creamGeo, creamMat, count);
+      creamInst.castShadow = true;
+      creamInst.receiveShadow = true;
+
+      // 奶油顶部圆球
+      const puffMat = new THREE.MeshStandardMaterial({
+        color: 0xfffdf6,
+        roughness: 0.42
+      });
+      const puffGeo = new THREE.SphereGeometry(0.36, 10, 10);
+      const puffInst = new THREE.InstancedMesh(puffGeo, puffMat, count);
+      puffInst.castShadow = true;
+      puffInst.receiveShadow = true;
+
+      // 粉色奶油夹层点缀
+      const pinkMat = new THREE.MeshStandardMaterial({
+        color: 0xffc4dc,
+        roughness: 0.4
+      });
+      const pinkGeo = new THREE.TorusGeometry(0.34, 0.14, 8, 14);
+      const pinkInst = new THREE.InstancedMesh(pinkGeo, pinkMat, count);
+      pinkInst.castShadow = true;
+
+      const dummy = new THREE.Object3D();
+
+      spots.forEach((s, i) => {
+        // 奶油环
+        dummy.position.set(s.x, 0.52, s.z);
+        dummy.rotation.set(Math.PI / 2, 0, s.rot);
+        dummy.scale.set(1, 1, 1.25);
+        dummy.updateMatrix();
+        creamInst.setMatrixAt(i, dummy.matrix);
+
+        // 顶部球
+        dummy.position.set(s.x, 0.78, s.z);
+        dummy.rotation.set(0, s.rot, 0);
+        dummy.scale.set(0.95, 0.85, 0.95);
+        dummy.updateMatrix();
+        puffInst.setMatrixAt(i, dummy.matrix);
+
+        // 粉色小奶油卷（隔几个放一个）
+        if (i % 2 === 0) {
+          dummy.position.set(s.x, 0.28, s.z);
+          dummy.rotation.set(Math.PI / 2, s.rot * 0.5, 0);
+          dummy.scale.set(0.9, 0.9, 1);
+          dummy.updateMatrix();
+          pinkInst.setMatrixAt(i, dummy.matrix);
+        } else {
+          dummy.position.set(s.x, -10, s.z);
+          dummy.updateMatrix();
+          pinkInst.setMatrixAt(i, dummy.matrix);
+        }
+      });
+
+      creamInst.instanceMatrix.needsUpdate = true;
+      puffInst.instanceMatrix.needsUpdate = true;
+      pinkInst.instanceMatrix.needsUpdate = true;
+
+      fenceGroup.add(creamInst, puffInst, pinkInst);
+
+      // 四角立体粉红旋涡糖 + 绿叶
+      const corners = [
+        [-fenceHalf, -fenceHalf],
+        [fenceHalf, -fenceHalf],
+        [-fenceHalf, fenceHalf],
+        [fenceHalf, fenceHalf]
+      ];
+
+      const swirlMat = new THREE.MeshStandardMaterial({
+        color: 0xff9ec4,
+        roughness: 0.35
+      });
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: 0xa8e6b8,
+        roughness: 0.5
+      });
+
+      corners.forEach(([cx, cz]) => {
+        const cornerGroup = new THREE.Group();
+        cornerGroup.position.set(cx, 0, cz);
+
+        // 粉色旋涡球体堆叠
+        for (let layer = 0; layer < 3; layer++) {
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(0.65 - layer * 0.12, 0.22, 10, 18),
+            swirlMat
+          );
+          ring.rotation.x = Math.PI / 2;
+          ring.rotation.z = layer * 0.7;
+          ring.position.y = 0.35 + layer * 0.32;
+          ring.castShadow = true;
+          cornerGroup.add(ring);
+        }
+        const topBall = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), swirlMat);
+        topBall.position.y = 1.25;
+        topBall.castShadow = true;
+        cornerGroup.add(topBall);
+
+        // 绿叶
+        for (let l = 0; l < 4; l++) {
+          const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 10), leafMat);
+          leaf.scale.set(1.2, 0.18, 0.65);
+          const angle = (l / 4) * Math.PI * 2 + 0.4;
+          leaf.position.set(Math.cos(angle) * 0.9, 0.25, Math.sin(angle) * 0.9);
+          leaf.rotation.y = -angle;
+          leaf.castShadow = true;
+          cornerGroup.add(leaf);
+        }
+
+        fenceGroup.add(cornerGroup);
+      });
+
+      scene.add(fenceGroup);
+    }
+    buildCreamFence();
 
     // ==========================================
     // 黑洞
@@ -220,17 +380,18 @@
     let items = [];
     const maxSpeed = 10;
 
-    // 相机注视中心（带边界限制，不越出地图太多）
     const camCenter = new THREE.Vector3(0, 0, 0);
 
     // ==========================================
-    // 糖果建模（颜色调亮更奶油）
+    // 糖果建模
     // ==========================================
     const candyColors = [0xff8fb8, 0xffc04d, 0xff6b9d, 0xffd6ec, 0xb39bff, 0x8ce4ff];
 
     function createCandy(type, color) {
       const g = new THREE.Group();
-      const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, emissive: c, emissiveIntensity: 0.12 });
+      const mat = (c) => new THREE.MeshStandardMaterial({
+        color: c, roughness: 0.35, emissive: c, emissiveIntensity: 0.1
+      });
 
       if (type === 'candy') {
         const ball = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), mat(color));
@@ -306,12 +467,12 @@
     }
 
     // ==========================================
-    // 生成物品（集中在中间波点区域，不压花边）
+    // 生成物品（都在 3D 奶油围栏内部）
     // ==========================================
     function spawnItems() {
       items.forEach(it => scene.remove(it.mesh));
       items = [];
-      const spawnArea = GROUND_SIZE * 0.70;
+      const spawnHalf = PLAY_HALF - 1.2;
 
       TARGET_CONFIG.forEach(cfg => {
         for (let i = 0; i < cfg.spawn; i++) {
@@ -320,8 +481,8 @@
 
           let x, z, tries = 0;
           do {
-            x = (Math.random() - 0.5) * spawnArea;
-            z = (Math.random() - 0.5) * spawnArea;
+            x = (Math.random() - 0.5) * spawnHalf * 2;
+            z = (Math.random() - 0.5) * spawnHalf * 2;
             tries++;
           } while (Math.hypot(x, z) < 4 && tries < 20);
 
@@ -489,19 +650,17 @@
           endGame(false);
         }
 
-        // 移动黑洞
+        // 移动黑洞，限制在奶油围栏内部
         hole.position.x += inputX * maxSpeed * dt;
         hole.position.z += inputZ * maxSpeed * dt;
 
-        const limit = GROUND_SIZE / 2 - holeRadius;
+        const limit = PLAY_HALF - holeRadius;
         hole.position.x = Math.max(-limit, Math.min(limit, hole.position.x));
         hole.position.z = Math.max(-limit, Math.min(limit, hole.position.z));
 
-        // 平滑变大
         holeRadius = THREE.MathUtils.lerp(holeRadius, targetRadius, 5 * dt);
         hole.scale.set(holeRadius, 1, holeRadius);
 
-        // 升级亮度环
         let progress = 1;
         if (holeSizeLevel < MAX_LEVEL) {
           const prev = LEVEL_THRESHOLDS[holeSizeLevel - 1];
@@ -513,7 +672,6 @@
         progressRing.material.opacity = 0.18 + progress * 0.82;
         progressRing.material.color.setHSL(0.13, 1, 0.45 + progress * 0.4);
 
-        // 吞噬
         items.forEach(item => {
           if (item.state === 'eaten') return;
 
@@ -549,16 +707,15 @@
           }
         });
 
-        // 相机：带边界限制，靠近地图边缘时不再飞出大片空白
+        // 相机跟随 + 限制在可活动区域内
         const isPortrait = window.innerHeight > window.innerWidth;
         const portraitZoom = isPortrait ? 1.45 : 1.0;
         const camOffsetY = (9 + holeRadius * 4) * portraitZoom;
         const camOffsetZ = (8 + holeRadius * 3.8) * portraitZoom;
 
-        // 地图内可跟随范围（边缘留余量）
-        const camMargin = 7;
-        const targetCamX = Math.max(-GROUND_SIZE / 2 + camMargin, Math.min(GROUND_SIZE / 2 - camMargin, hole.position.x));
-        const targetCamZ = Math.max(-GROUND_SIZE / 2 + camMargin, Math.min(GROUND_SIZE / 2 - camMargin, hole.position.z));
+        const camMargin = 5;
+        const targetCamX = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.x));
+        const targetCamZ = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.z));
 
         camCenter.x = THREE.MathUtils.lerp(camCenter.x, targetCamX, 5 * dt);
         camCenter.z = THREE.MathUtils.lerp(camCenter.z, targetCamZ, 5 * dt);
