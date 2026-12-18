@@ -13,20 +13,20 @@
       display: flex; flex-direction: column; align-items: center; gap: 8px;
       z-index: 10; pointer-events: none; width: 96%;
     }
-    .timer-size-row { display: flex; align-items: center; gap: 10px; }
+    .timer-size-row { display: flex; align-items: center; gap: 8px; }
     #timer {
-      color: #fff; background: #5b7cff;
-      padding: 5px 18px; border-radius: 18px; font-size: 17px; font-weight: 900;
-      border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.18);
+      color: #fff; background: #6b8cff;
+      padding: 5px 16px; border-radius: 18px; font-size: 17px; font-weight: 900;
+      border: 3px solid #fff; box-shadow: 0 4px 10px rgba(120,90,160,0.2);
     }
     #size-badge {
-      color: #ffeb3b; background: rgba(90,60,140,0.78);
-      padding: 5px 14px; border-radius: 16px; font-size: 15px; font-weight: 900;
+      color: #ffeb3b; background: rgba(105,70,155,0.82);
+      padding: 5px 13px; border-radius: 16px; font-size: 15px; font-weight: 900;
       border: 2px solid #fff; text-shadow: 1px 1px 0 #4a2a7a;
     }
     #score-badge {
-      color: #6b4a8a; background: rgba(255,255,255,0.88);
-      padding: 5px 14px; border-radius: 16px; font-size: 15px; font-weight: 900;
+      color: #7a4b8c; background: rgba(255,255,255,0.9);
+      padding: 5px 13px; border-radius: 16px; font-size: 15px; font-weight: 900;
       border: 2px solid #fff;
     }
     #targets { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
@@ -129,8 +129,7 @@
     // 场景
     // ==========================================
     const scene = new THREE.Scene();
-    // 外部背景色贴合背景图的浅粉色
-    scene.background = new THREE.Color(0xffe3ee);
+    scene.background = new THREE.Color(0xffdfec); // 和背景图粉边协调
 
     const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 300);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -139,18 +138,18 @@
     renderer.shadowMap.enabled = true;
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.95));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
     dirLight.position.set(12, 24, 10);
     dirLight.castShadow = true;
     scene.add(dirLight);
 
     // ==========================================
-    // 地图：加载背景图 map.png
+    // 地图与外部过渡
     // ==========================================
     const outerPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(260, 260),
-      new THREE.MeshBasicMaterial({ color: 0xffe3ee })
+      new THREE.PlaneGeometry(300, 300),
+      new THREE.MeshBasicMaterial({ color: 0xffdfec })
     );
     outerPlane.rotation.x = -Math.PI / 2;
     outerPlane.position.y = -0.06;
@@ -161,21 +160,23 @@
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
-    // 加载你的背景图（仓库根目录 map.jpg）
+    // 加载背景图（优先 map.png，失败自动尝试 map.jpg，带防缓存参数）
     const texLoader = new THREE.TextureLoader();
+    function applyMapTexture(tex) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      groundMat.map = tex;
+      groundMat.color.setHex(0xffffff);
+      groundMat.needsUpdate = true;
+    }
     texLoader.load(
-      './map.jpg',
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        groundMat.map = tex;
-        groundMat.color.setHex(0xffffff);
-        groundMat.needsUpdate = true;
-      },
+      './map.png?v=3',
+      applyMapTexture,
       undefined,
       () => {
-        // 如果没找到 map.jpg，保持奶油底色运行
-        console.warn('未找到 ./map.jpg，请检查文件名或是否已上传');
+        texLoader.load('./map.jpg?v=3', applyMapTexture, undefined, () => {
+          console.warn('map.png / map.jpg 都没加载到，请检查仓库文件名是否为 map.png');
+        });
       }
     );
 
@@ -219,43 +220,48 @@
     let items = [];
     const maxSpeed = 10;
 
+    // 相机注视中心（带边界限制，不越出地图太多）
+    const camCenter = new THREE.Vector3(0, 0, 0);
+
     // ==========================================
-    // 糖果建模
+    // 糖果建模（颜色调亮更奶油）
     // ==========================================
-    const candyColors = [0xff77aa, 0xffb347, 0xff5c8a, 0xffd1e8, 0x9b7bff, 0x7ee0ff];
+    const candyColors = [0xff8fb8, 0xffc04d, 0xff6b9d, 0xffd6ec, 0xb39bff, 0x8ce4ff];
 
     function createCandy(type, color) {
       const g = new THREE.Group();
+      const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, emissive: c, emissiveIntensity: 0.12 });
+
       if (type === 'candy') {
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), new THREE.MeshStandardMaterial({ color }));
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), mat(color));
         ball.position.y = 0.34;
-        const wrapL = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.28, 8), new THREE.MeshStandardMaterial({ color: 0xffd1e8 }));
+        const wrapL = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.28, 8), mat(0xffd6ec));
         wrapL.rotation.z = Math.PI / 2; wrapL.position.set(-0.42, 0.34, 0);
         const wrapR = wrapL.clone(); wrapR.rotation.z = -Math.PI / 2; wrapR.position.x = 0.42;
         g.add(ball, wrapL, wrapR);
       } else if (type === 'lolli') {
-        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.75, 8), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.75, 8), mat(0xffffff));
         stick.position.y = 0.38;
-        const candy = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.14, 18), new THREE.MeshStandardMaterial({ color: 0xff5c8a }));
+        const candy = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.14, 18), mat(0xff6b9d));
         candy.rotation.x = Math.PI / 2; candy.position.y = 0.82;
         g.add(stick, candy);
       } else if (type === 'gummy') {
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffb347 }));
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), mat(0xffb84d));
         body.position.y = 0.4;
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffc266 }));
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 12), mat(0xffcc70));
         head.position.y = 0.9;
-        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffb347 }));
+        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), mat(0xffb84d));
         earL.position.set(-0.2, 1.1, 0);
         const earR = earL.clone(); earR.position.x = 0.2;
         g.add(body, head, earL, earR);
       } else if (type === 'donut') {
-        const donut = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.19, 10, 22), new THREE.MeshStandardMaterial({ color: 0xffaacc }));
+        const donut = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.19, 10, 22), mat(0xffa3cc));
         donut.rotation.x = Math.PI / 2; donut.position.y = 0.23;
         g.add(donut);
       } else if (type === 'cupcake') {
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.3, 0.5, 12), new THREE.MeshStandardMaterial({ color: 0xf7d9a8 }));
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.3, 0.5, 12), mat(0xf7d9a8));
         base.position.y = 0.25;
-        const top = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffb3d9 }));
+        const top = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), mat(0xffb8de));
         top.position.y = 0.68;
         g.add(base, top);
       }
@@ -300,12 +306,12 @@
     }
 
     // ==========================================
-    // 生成物品（只在中间波点区域，不压奶油边框）
+    // 生成物品（集中在中间波点区域，不压花边）
     // ==========================================
     function spawnItems() {
       items.forEach(it => scene.remove(it.mesh));
       items = [];
-      const spawnArea = GROUND_SIZE * 0.72; // 留出四周奶油边
+      const spawnArea = GROUND_SIZE * 0.70;
 
       TARGET_CONFIG.forEach(cfg => {
         for (let i = 0; i < cfg.spawn; i++) {
@@ -452,6 +458,7 @@
       buildTargetUI();
       spawnItems();
 
+      camCenter.set(0, 0, 0);
       const isPortrait = window.innerHeight > window.innerWidth;
       const portraitZoom = isPortrait ? 1.45 : 1.0;
       camera.position.set(0, 9 * portraitZoom, 8 * portraitZoom);
@@ -482,6 +489,7 @@
           endGame(false);
         }
 
+        // 移动黑洞
         hole.position.x += inputX * maxSpeed * dt;
         hole.position.z += inputZ * maxSpeed * dt;
 
@@ -489,9 +497,11 @@
         hole.position.x = Math.max(-limit, Math.min(limit, hole.position.x));
         hole.position.z = Math.max(-limit, Math.min(limit, hole.position.z));
 
+        // 平滑变大
         holeRadius = THREE.MathUtils.lerp(holeRadius, targetRadius, 5 * dt);
         hole.scale.set(holeRadius, 1, holeRadius);
 
+        // 升级亮度环
         let progress = 1;
         if (holeSizeLevel < MAX_LEVEL) {
           const prev = LEVEL_THRESHOLDS[holeSizeLevel - 1];
@@ -503,6 +513,7 @@
         progressRing.material.opacity = 0.18 + progress * 0.82;
         progressRing.material.color.setHSL(0.13, 1, 0.45 + progress * 0.4);
 
+        // 吞噬
         items.forEach(item => {
           if (item.state === 'eaten') return;
 
@@ -538,16 +549,25 @@
           }
         });
 
+        // 相机：带边界限制，靠近地图边缘时不再飞出大片空白
         const isPortrait = window.innerHeight > window.innerWidth;
         const portraitZoom = isPortrait ? 1.45 : 1.0;
         const camOffsetY = (9 + holeRadius * 4) * portraitZoom;
         const camOffsetZ = (8 + holeRadius * 3.8) * portraitZoom;
 
+        // 地图内可跟随范围（边缘留余量）
+        const camMargin = 7;
+        const targetCamX = Math.max(-GROUND_SIZE / 2 + camMargin, Math.min(GROUND_SIZE / 2 - camMargin, hole.position.x));
+        const targetCamZ = Math.max(-GROUND_SIZE / 2 + camMargin, Math.min(GROUND_SIZE / 2 - camMargin, hole.position.z));
+
+        camCenter.x = THREE.MathUtils.lerp(camCenter.x, targetCamX, 5 * dt);
+        camCenter.z = THREE.MathUtils.lerp(camCenter.z, targetCamZ, 5 * dt);
+
         camera.position.lerp(
-          new THREE.Vector3(hole.position.x, camOffsetY, hole.position.z + camOffsetZ),
+          new THREE.Vector3(camCenter.x, camOffsetY, camCenter.z + camOffsetZ),
           5 * dt
         );
-        camera.lookAt(hole.position.x, 0, hole.position.z);
+        camera.lookAt(camCenter.x, 0, camCenter.z);
       }
 
       renderer.render(scene, camera);
