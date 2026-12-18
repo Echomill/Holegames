@@ -2,17 +2,13 @@
 <html lang="zh">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>无敌胃黑洞 - 糖果食游记</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #ffe3ee; touch-action: none; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #ffe3ee; touch-action: none; overscroll-behavior: none; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; }
 
-    #top-bar {
-      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
-      display: flex; flex-direction: column; align-items: center; gap: 8px;
-      z-index: 10; pointer-events: none; width: 96%;
-    }
+    #top-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 10; pointer-events: none; width: 96%; }
     .timer-size-row { display: flex; align-items: center; gap: 10px; }
     #timer { color: #fff; background: #5b7cff; padding: 5px 18px; border-radius: 18px; font-size: 17px; font-weight: 900; border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.18); }
     #size-badge { color: #ffeb3b; background: rgba(90,60,140,0.78); padding: 5px 14px; border-radius: 16px; font-size: 15px; font-weight: 900; border: 2px solid #fff; text-shadow: 1px 1px 0 #4a2a7a; }
@@ -33,7 +29,6 @@
     .result-box h2 { font-size: 28px; margin-bottom: 10px; color: #8f6bb8; }
     .result-box p { font-size: 15px; color: #666; margin-bottom: 20px; line-height: 1.5; white-space: pre-line; }
     .result-btn { border: 4px solid #fff; border-radius: 22px; padding: 12px 28px; font-size: 18px; font-weight: 900; color: #a8501c; cursor: pointer; background: linear-gradient(180deg, #fff4c2, #ffd98a); box-shadow: 0 5px 0 rgba(0,0,0,0.12); }
-    .result-btn:active { transform: scale(0.95); }
   </style>
 </head>
 <body>
@@ -90,11 +85,9 @@
     dirLight.castShadow = true;
     scene.add(dirLight);
 
-    // 地图外圈底色
     const outerPlane = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshBasicMaterial({ color: 0xffe3ee }));
     outerPlane.rotation.x = -Math.PI / 2; outerPlane.position.y = -0.06; scene.add(outerPlane);
 
-    // 地图贴图
     const groundMat = new THREE.MeshBasicMaterial({ color: 0xfff3dc });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), groundMat);
     ground.rotation.x = -Math.PI / 2; scene.add(ground);
@@ -106,11 +99,8 @@
       groundMat.map = tex;
       groundMat.color.setHex(0xffffff);
       groundMat.needsUpdate = true;
-    }, undefined, () => {
-      console.warn('未找到 ./map.jpg，请确认文件已上传到仓库根目录且名字一致');
     });
 
-    // 黑洞
     const hole = new THREE.Group();
     const holeInner = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: 0x1a1028 }));
     holeInner.rotation.x = -Math.PI / 2;
@@ -121,16 +111,10 @@
     hole.add(holeInner, holeRim, progressRing);
     scene.add(hole);
 
-    let holeRadius = LEVEL_RADIUS[0];
-    let targetRadius = LEVEL_RADIUS[0];
-    let holeSizeLevel = 1;
-    let timeLeft = TOTAL_TIME;
-    let score = 0;
-    let running = true;
-    let counts = {};
-    let items = [];
+    let holeRadius = LEVEL_RADIUS[0], targetRadius = LEVEL_RADIUS[0];
+    let holeSizeLevel = 1, timeLeft = TOTAL_TIME, score = 0, running = true;
+    let counts = {}, items = [];
     const maxSpeed = 10;
-
     const candyColors = [0xff77aa, 0xffb347, 0xff5c8a, 0xffd1e8, 0x9b7bff, 0x7ee0ff];
 
     function createCandy(type, color) {
@@ -177,13 +161,11 @@
       box.innerHTML = '';
       TARGET_CONFIG.forEach(t => {
         const div = document.createElement('div');
-        div.className = 'target-card';
-        div.id = 'target-' + t.key;
+        div.className = 'target-card'; div.id = 'target-' + t.key;
         div.innerHTML = `<div class="icon">${t.icon}</div><div class="num" id="num-${t.key}">0/${t.need}</div>`;
         box.appendChild(div);
       });
     }
-
     function updateTargetUI(key) {
       const cfg = TARGET_CONFIG.find(x => x.key === key);
       if (!cfg) return;
@@ -192,13 +174,11 @@
       if (numEl) numEl.innerText = `${counts[key]}/${cfg.need}`;
       if (counts[key] >= cfg.need && cardEl) cardEl.classList.add('done');
     }
-
     function updateTimerUI() {
       const m = Math.floor(Math.max(0, timeLeft) / 60);
       const s = Math.floor(Math.max(0, timeLeft) % 60);
       document.getElementById('timer').innerText = `⏰ ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     }
-
     function updateScoreAndLevelUI() {
       document.getElementById('size-badge').innerText = `Lv.${holeSizeLevel}`;
       document.getElementById('score-badge').innerText = `分数 ${score}`;
@@ -227,12 +207,13 @@
     }
 
     // ==========================================
-    // 修复 iPad 断触的摇杆（关键）
+    // 手机兼容摇杆：Touch 优先 + Pointer 兜底
     // ==========================================
     const joyBase = document.getElementById('joystick-base');
     const joyKnob = document.getElementById('joystick-knob');
     const tipEl = document.getElementById('tip');
-    const maxJoyRadius = 50;
+    const maxJoyRadius = 48;
+    let activeTouchId = null;
     let activePointerId = null;
     let startX = 0, startY = 0;
     let inputX = 0, inputZ = 0;
@@ -245,7 +226,6 @@
     function hideJoystick() {
       joyBase.style.display = 'none'; joyKnob.style.display = 'none';
     }
-
     function handleMove(clientX, clientY) {
       const dx = clientX - startX;
       const dy = clientY - startY;
@@ -257,66 +237,34 @@
       }
       const clamped = Math.min(dist, maxJoyRadius);
       const nx = dx / dist; const ny = dy / dist;
-      // 手指拖出圆盘：摇杆头贴边，方向保持最大速度，不断触不停
       joyKnob.style.left = (startX + nx * clamped) + 'px';
       joyKnob.style.top = (startY + ny * clamped) + 'px';
       const strength = clamped / maxJoyRadius;
       inputX = nx * strength;
       inputZ = ny * strength;
     }
-
-    function onDown(e) {
-      if (!running || activePointerId !== null) return;
-      activePointerId = e.pointerId;
-      startX = e.clientX; startY = e.clientY;
-      showJoystick(startX, startY);
-      // 关键：锁定指针，滑出元素也不断触
-      try {
-        if (renderer.domElement.setPointerCapture) {
-          renderer.domElement.setPointerCapture(e.pointerId);
-        }
-      } catch (err) {}
-    }
-
-    function onMove(e) {
-      if (activePointerId === null || e.pointerId !== activePointerId) return;
-      e.preventDefault();
-      handleMove(e.clientX, e.clientY);
-    }
-
-    function onUp(e) {
-      if (activePointerId === null || e.pointerId !== activePointerId) return;
+    function stopInput() {
+      activeTouchId = null;
       activePointerId = null;
       inputX = 0; inputZ = 0;
       hideJoystick();
     }
 
-    // 绑定到 canvas 和 window 双保险
-    renderer.domElement.addEventListener('pointerdown', onDown, { passive: false });
-    window.addEventListener('pointermove', onMove, { passive: false });
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    window.addEventListener('blur', () => {
-      activePointerId = null; inputX = 0; inputZ = 0; hideJoystick();
-    });
-
-    // 旧 iOS Safari 兜底：触摸事件
-    renderer.domElement.addEventListener('touchstart', (e) => {
-      if (!running || activePointerId !== null) return;
+    // --- Touch 优先（手机最稳） ---
+    document.addEventListener('touchstart', (e) => {
+      if (!running || activeTouchId !== null) return;
       const t = e.changedTouches[0];
-      activePointerId = 'touch-' + t.identifier;
+      if (!t) return;
+      activeTouchId = t.identifier;
       startX = t.clientX; startY = t.clientY;
       showJoystick(startX, startY);
-    }, { passive: true });
+    }, { passive: false });
 
-    window.addEventListener('touchmove', (e) => {
-      if (activePointerId === null) return;
-      const id = activePointerId.toString();
-      if (!id.startsWith('touch-')) return;
-      const targetId = Number(id.replace('touch-', ''));
+    document.addEventListener('touchmove', (e) => {
+      if (activeTouchId === null) return;
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
-        if (t.identifier === targetId) {
+        if (t.identifier === activeTouchId) {
           e.preventDefault();
           handleMove(t.clientX, t.clientY);
           break;
@@ -324,23 +272,43 @@
       }
     }, { passive: false });
 
-    function touchEnd(e) {
-      if (activePointerId === null) return;
-      const id = activePointerId.toString();
-      if (!id.startsWith('touch-')) return;
-      const targetId = Number(id.replace('touch-', ''));
+    function onTouchEnd(e) {
+      if (activeTouchId === null) return;
       for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === targetId) {
-          activePointerId = null; inputX = 0; inputZ = 0; hideJoystick();
+        if (e.changedTouches[i].identifier === activeTouchId) {
+          stopInput();
           break;
         }
       }
     }
-    window.addEventListener('touchend', touchEnd);
-    window.addEventListener('touchcancel', touchEnd);
+    document.addEventListener('touchend', onTouchEnd, { passive: false });
+    document.addEventListener('touchcancel', onTouchEnd, { passive: false });
 
-    // 防止页面整体滚动
-    document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    // --- Pointer 兜底（鼠标 / 桌面预览 / 部分安卓） ---
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return; // 触摸已交给 touch 事件，避免重复
+      if (!running || activePointerId !== null) return;
+      activePointerId = e.pointerId;
+      startX = e.clientX; startY = e.clientY;
+      showJoystick(startX, startY);
+    });
+
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (activePointerId === null || e.pointerId !== activePointerId) return;
+      handleMove(e.clientX, e.clientY);
+    });
+
+    function onPointerUp(e) {
+      if (e.pointerType === 'touch') return;
+      if (activePointerId === null || e.pointerId !== activePointerId) return;
+      stopInput();
+    }
+    document.addEventListener('pointerup', onPointerUp);
+    document.addEventListener('pointercancel', onPointerUp);
+
+    // 禁止长按菜单/系统手势
+    document.addEventListener('contextmenu', e => e.preventDefault());
 
     // ==========================================
     // 升级 / 结算 / 重置
@@ -352,13 +320,11 @@
         updateScoreAndLevelUI();
       }
     }
-
     function isAllTargetsDone() {
       return TARGET_CONFIG.every(cfg => (counts[cfg.key] || 0) >= cfg.need);
     }
-
     function endGame(win) {
-      running = false; inputX = 0; inputZ = 0; hideJoystick();
+      running = false; stopInput();
       const screen = document.getElementById('result-screen');
       const title = document.getElementById('result-title');
       const desc = document.getElementById('result-desc');
@@ -375,6 +341,7 @@
 
     function resetGame() {
       document.getElementById('result-screen').classList.remove('show');
+      stopInput();
       hole.position.set(0, 0.02, 0);
       holeSizeLevel = 1;
       holeRadius = LEVEL_RADIUS[0];
@@ -395,10 +362,8 @@
       camera.lookAt(0, 0, 0);
       if (tipEl) tipEl.style.display = 'block';
     }
-
     window.restartGame = function () { resetGame(); };
 
-    // 主循环
     const clock = new THREE.Clock();
     function animate() {
       requestAnimationFrame(animate);
@@ -406,9 +371,7 @@
       if (running) {
         timeLeft -= dt;
         updateTimerUI();
-        if (timeLeft <= 0) {
-          timeLeft = 0; updateTimerUI(); endGame(false);
-        }
+        if (timeLeft <= 0) { timeLeft = 0; updateTimerUI(); endGame(false); }
 
         hole.position.x += inputX * maxSpeed * dt;
         hole.position.z += inputZ * maxSpeed * dt;
