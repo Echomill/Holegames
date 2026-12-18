@@ -1,608 +1,318 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>美妆黑洞大作战</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html, body {
-    width: 100%; height: 100%; overflow: hidden;
-    font-family: 'Arial Rounded MT Bold', 'Microsoft YaHei', sans-serif;
-    user-select: none; touch-action: none;
-  }
-  body {
-    background: linear-gradient(135deg, #ffd6e8, #ffe9c7, #d6f0ff);
-  }
-
-  /* ========== 封面 ========== */
-  .cover {
-    position: fixed; inset: 0;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    z-index: 10;
-  }
-  .title {
-    font-size: 42px; font-weight: 900; color: #ff4d94;
-    text-shadow: 3px 3px 0 #fff, 6px 6px 0 rgba(0,0,0,0.15);
-    margin-bottom: 50px; text-align: center; padding: 0 20px;
-  }
-  .main-buttons {
-    display: flex; align-items: center; gap: 16px; margin-bottom: 26px;
-  }
-  .btn {
-    border: none; cursor: pointer; font-weight: bold;
-    transition: transform 0.12s;
-  }
-  .btn:active { transform: scale(0.94); }
-  .btn-start {
-    padding: 20px 56px; font-size: 28px; color: #fff;
-    background: linear-gradient(180deg, #7dff6b, #39c22e);
-    border-radius: 50px; border: 4px solid #fff;
-    box-shadow: 0 8px 0 #1f8a18, 0 12px 20px rgba(0,0,0,0.2);
-  }
-  .btn-skin, .btn-map {
-    width: 74px; height: 74px; border-radius: 50%;
-    font-size: 13px; color: #fff; border: 4px solid #fff;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    line-height: 1.2;
-  }
-  .btn-skin { background: linear-gradient(180deg, #ff9de2, #e056c0); box-shadow: 0 6px 0 #a8308c; }
-  .btn-map  { background: linear-gradient(180deg, #8ccfff, #3a9df0); box-shadow: 0 6px 0 #1f6bb0; }
-  .btn-settings {
-    padding: 12px 34px; font-size: 17px; color: #fff;
-    background: linear-gradient(180deg, #b0b0b0, #7a7a7a);
-    border-radius: 30px; border: 3px solid #fff; box-shadow: 0 5px 0 #4d4d4d;
-  }
-  .status {
-    position: absolute; bottom: 26px; font-size: 15px; color: #7a4b62;
-    background: rgba(255,255,255,0.75); padding: 8px 18px; border-radius: 20px;
-  }
-
-  /* ========== 弹窗 ========== */
-  .modal {
-    display: none; position: fixed; inset: 0;
-    background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 30;
-  }
-  .modal.show { display: flex; }
-  .modal-box {
-    background: #fff; border-radius: 24px; padding: 26px;
-    width: 88%; max-width: 400px; text-align: center;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
-  }
-  .modal-box h3 { margin-bottom: 18px; color: #ff4d94; font-size: 22px; }
-  .option-list { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px; }
-  .option {
-    width: 92px; height: 92px; border-radius: 16px; border: 3px solid #eee;
-    background: #fafafa; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; font-size: 13px; color: #555;
-    cursor: pointer; transition: 0.15s;
-  }
-  .option.selected { border-color: #39c22e; background: #eaffea; }
-  .option .emoji { font-size: 28px; margin-bottom: 4px; }
-  .modal-close {
-    padding: 10px 28px; background: #ff4d94; color: #fff;
-    border: none; border-radius: 20px; font-size: 15px;
-  }
-
-  /* ========== 游戏画面 ========== */
-  #game-screen {
-    display: none; position: fixed; inset: 0; z-index: 20;
-    background: #e6cba0;
-  }
-  #gameCanvas { display: block; width: 100%; height: 100%; }
-
-  /* 顶部 HUD */
-  .hud {
-    position: absolute; top: 0; left: 0; right: 0;
-    display: flex; flex-direction: column; align-items: center;
-    pointer-events: none; z-index: 25;
-  }
-  .timer-bar {
-    margin-top: 8px; background: #4a6cf7; color: #fff;
-    padding: 6px 22px; border-radius: 16px; font-size: 18px; font-weight: bold;
-    border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.25);
-  }
-  .targets {
-    display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; justify-content: center;
-  }
-  .target-card {
-    background: linear-gradient(180deg, #7b96ff, #4a63e8);
-    border: 3px solid #fff; border-radius: 14px;
-    width: 72px; padding: 6px 4px; text-align: center; color: #fff;
-    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
-  }
-  .target-card .icon { font-size: 24px; }
-  .target-card .num { font-size: 15px; font-weight: bold; margin-top: 2px; }
-  .target-card.done { background: linear-gradient(180deg, #7dff6b, #2eb82e); }
-
-  /* 底部 Size */
-  .size-badge {
-    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
-    font-size: 22px; font-weight: 900; color: #ffeb3b;
-    text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
-    z-index: 25; pointer-events: none;
-  }
-
-  /* 结算弹窗 */
-  .result-screen {
-    display: none; position: absolute; inset: 0; z-index: 40;
-    background: rgba(0,0,0,0.65);
-    align-items: center; justify-content: center;
-  }
-  .result-screen.show { display: flex; }
-  .result-box {
-    background: #fff; border-radius: 28px; padding: 32px 40px;
-    text-align: center; max-width: 340px;
-  }
-  .result-box h2 { font-size: 32px; color: #ff4d94; margin-bottom: 12px; }
-  .result-box p { font-size: 16px; color: #555; margin-bottom: 22px; }
-  .result-box .btn { padding: 12px 30px; font-size: 18px; margin: 0 6px; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>无敌胃黑洞 - 糖果食游记</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #ffe8f4; touch-action: none; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    #hud {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      color: #6b4a8a; background: rgba(255,255,255,0.85);
+      padding: 8px 18px; border-radius: 20px; font-size: 14px; font-weight: bold;
+      white-space: nowrap; pointer-events: none; z-index: 10;
+      box-shadow: 0 4px 12px rgba(120,90,160,0.15);
+    }
+    #joystick-base {
+      position: fixed; width: 110px; height: 110px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.8);
+      background: rgba(255,255,255,0.25);
+      transform: translate(-50%, -50%); pointer-events: none; display: none; z-index: 20;
+    }
+    #joystick-knob {
+      position: fixed; width: 46px; height: 46px; border-radius: 50%;
+      background: rgba(255,255,255,0.95);
+      transform: translate(-50%, -50%); pointer-events: none; display: none; z-index: 21;
+      box-shadow: 0 4px 10px rgba(120,90,160,0.25);
+    }
+    #tip {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+      color: #7a5a8c; font-size: 14px; font-weight: bold;
+      background: rgba(255,255,255,0.8); padding: 6px 14px; border-radius: 16px;
+      pointer-events: none; z-index: 10;
+    }
+  </style>
 </head>
 <body>
+  <div id="hud">分数: 0 | 半径: 1.00 | 剩余: 0</div>
+  <div id="tip">按住屏幕任意位置拖动控制黑洞</div>
+  <div id="joystick-base"></div>
+  <div id="joystick-knob"></div>
 
-<!-- ========== 封面 ========== -->
-<div class="cover" id="cover">
-  <div class="title">🕳️ 美妆黑洞大作战 💄</div>
-  <div class="main-buttons">
-    <button class="btn btn-skin" onclick="openModal('skin')"><span>👗</span>皮肤</button>
-    <button class="btn btn-start" onclick="startGame()">开始游戏</button>
-    <button class="btn btn-map" onclick="openModal('map')"><span>🗺️</span>地图</button>
-  </div>
-  <button class="btn btn-settings" onclick="openModal('settings')">⚙️ 设定</button>
-  <div class="status" id="statusText">当前皮肤：默认黑洞 | 当前地图：美妆木地板</div>
-</div>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffe8f4);
 
-<!-- 弹窗 -->
-<div class="modal" id="modal">
-  <div class="modal-box">
-    <h3 id="modalTitle">标题</h3>
-    <div class="option-list" id="modalOptions"></div>
-    <button class="modal-close" onclick="closeModal()">关闭</button>
-  </div>
-</div>
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 300);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
 
-<!-- ========== 游戏画面 ========== -->
-<div id="game-screen">
-  <canvas id="gameCanvas"></canvas>
+    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(12, 24, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
 
-  <div class="hud">
-    <div class="timer-bar" id="timerBar">⏰ 03:27</div>
-    <div class="targets" id="targets"></div>
-  </div>
-
-  <div class="size-badge" id="sizeBadge">Size 1</div>
-
-  <!-- 结算 -->
-  <div class="result-screen" id="resultScreen">
-    <div class="result-box">
-      <h2 id="resultTitle">胜利！</h2>
-      <p id="resultDesc"></p>
-      <button class="btn btn-settings" onclick="backToCover()">返回封面</button>
-    </div>
-  </div>
-</div>
-
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
-  }
-}
-</script>
-
-<script type="module">
-import * as THREE from 'three';
-
-// ================= 全局状态 =================
-const gameState = {
-  skin: 'default',
-  map: 'wood',
-  soundOn: true
-};
-
-const skins = [
-  { id: 'default', name: '默认黑洞', emoji: '🕳️', rimColor: 0xffffff },
-  { id: 'pink',    name: '粉嫩黑洞', emoji: '🌸', rimColor: 0xff88cc },
-  { id: 'gold',    name: '黄金黑洞', emoji: '⭐', rimColor: 0xffd700 }
-];
-
-const maps = [
-  { id: 'wood',    name: '美妆木地板', emoji: '🪵', floorColor: 0xe6cba0 },
-  { id: 'bedroom', name: '公主卧室',   emoji: '🛏️', floorColor: 0xffd6e8 },
-  { id: 'makeup',  name: '化妆台',     emoji: '💄', floorColor: 0xd9c2ff }
-];
-
-// 目标数据（对应截图的数量）
-const TARGETS = [
-  { key: 'lipstick', icon: '💄', label: '口红', need: 50 },
-  { key: 'heart',    icon: '❤️', label: '爱心', need: 40 },
-  { key: 'chest',    icon: '🧰', label: '宝箱', need: 30 },
-  { key: 'bag',      icon: '👜', label: '包包', need: 20 },
-  { key: 'bear',     icon: '🧸', label: '小熊', need: 10 }
-];
-const TOTAL_TIME = 207; // 3分27秒
-
-// ================= 封面逻辑 =================
-window.openModal = function(type) {
-  const modal = document.getElementById('modal');
-  const title = document.getElementById('modalTitle');
-  const list = document.getElementById('modalOptions');
-  list.innerHTML = '';
-
-  if (type === 'skin') {
-    title.innerText = '选择黑洞皮肤';
-    skins.forEach(s => {
-      const div = document.createElement('div');
-      div.className = 'option' + (gameState.skin === s.id ? ' selected' : '');
-      div.innerHTML = `<div class="emoji">${s.emoji}</div><div>${s.name}</div>`;
-      div.onclick = () => { gameState.skin = s.id; closeModal(); updateStatus(); };
-      list.appendChild(div);
-    });
-  } else if (type === 'map') {
-    title.innerText = '选择地图';
-    maps.forEach(m => {
-      const div = document.createElement('div');
-      div.className = 'option' + (gameState.map === m.id ? ' selected' : '');
-      div.innerHTML = `<div class="emoji">${m.emoji}</div><div>${m.name}</div>`;
-      div.onclick = () => { gameState.map = m.id; closeModal(); updateStatus(); };
-      list.appendChild(div);
-    });
-  } else if (type === 'settings') {
-    title.innerText = '游戏设定';
-    const div = document.createElement('div');
-    div.className = 'option';
-    div.style.width = '100%';
-    div.innerHTML = `<div class="emoji">${gameState.soundOn ? '🔊' : '🔇'}</div><div>音效：${gameState.soundOn ? '开' : '关'}</div>`;
-    div.onclick = () => { gameState.soundOn = !gameState.soundOn; openModal('settings'); };
-    list.appendChild(div);
-  }
-  modal.classList.add('show');
-};
-
-window.closeModal = function() {
-  document.getElementById('modal').classList.remove('show');
-};
-
-function updateStatus() {
-  const skinName = skins.find(s => s.id === gameState.skin)?.name || '';
-  const mapName  = maps.find(m => m.id === gameState.map)?.name || '';
-  document.getElementById('statusText').innerText = `当前皮肤：${skinName} | 当前地图：${mapName}`;
-}
-
-// ================= Three.js 游戏变量 =================
-let scene, camera, renderer, clock;
-let holeGroup, holeMesh, rimMesh;
-let items = [];
-let running = false;
-let timeLeft = TOTAL_TIME;
-let counts = {};
-let holeSize = 1;
-const holeBaseRadius = 1.1;
-let targetPoint = new THREE.Vector3(0, 0, 0);
-const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-
-// 飘字特效
-const floatTexts = [];
-
-function initThree() {
-  if (scene) return;
-
-  const canvas = document.getElementById('gameCanvas');
-  scene = new THREE.Scene();
-
-  camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
-  camera.position.set(0, 20, 14);
-  camera.lookAt(0, 0, 0);
-
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
-
-  // 灯光
-  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
-  const dir = new THREE.DirectionalLight(0xffffff, 1.1);
-  dir.position.set(8, 18, 10);
-  dir.castShadow = true;
-  scene.add(dir);
-
-  // 地板
-  const floorGeo = new THREE.PlaneGeometry(50, 50);
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0xe6cba0 });
-  const floor = new THREE.Mesh(floorGeo, floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  scene.add(floor);
-
-  // 黑洞
-  holeGroup = new THREE.Group();
-  rimMesh = new THREE.Mesh(
-    new THREE.RingGeometry(holeBaseRadius, holeBaseRadius + 0.18, 40),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-  );
-  rimMesh.rotation.x = -Math.PI / 2;
-  rimMesh.position.y = 0.02;
-
-  holeMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(holeBaseRadius, 40),
-    new THREE.MeshBasicMaterial({ color: 0x000000 })
-  );
-  holeMesh.rotation.x = -Math.PI / 2;
-  holeMesh.position.y = 0.015;
-
-  holeGroup.add(rimMesh, holeMesh);
-  scene.add(holeGroup);
-
-  clock = new THREE.Clock();
-
-  // 输入事件（iPad 触摸 + 鼠标）
-  canvas.addEventListener('pointerdown', onPointerMove);
-  canvas.addEventListener('pointermove', onPointerMove);
-
-  window.addEventListener('resize', onResize);
-}
-
-function onResize() {
-  if (!camera || !renderer) return;
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-}
-
-function onPointerMove(e) {
-  if (!running) return;
-  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-  raycaster.ray.intersectPlane(plane, targetPoint);
-}
-
-// ================= 生成物品 =================
-function createItemMesh(type) {
-  const g = new THREE.Group();
-  let mesh;
-
-  if (type === 'lipstick') {
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.18, 0.55, 10),
-      new THREE.MeshStandardMaterial({ color: 0x222222 })
+    // 地图 70x70
+    const groundSize = 70;
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(groundSize, groundSize),
+      new THREE.MeshStandardMaterial({ color: 0xfff0d6 })
     );
-    body.position.y = 0.28;
-    const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.18, 0.35, 10),
-      new THREE.MeshStandardMaterial({ color: 0xff3366 })
-    );
-    tip.position.y = 0.72;
-    g.add(body, tip);
-  } else if (type === 'heart') {
-    mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xff2244 })
-    );
-    mesh.position.y = 0.32;
-    g.add(mesh);
-  } else if (type === 'chest') {
-    mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.4, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0xd4a017 })
-    );
-    mesh.position.y = 0.2;
-    g.add(mesh);
-  } else if (type === 'bag') {
-    mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.45, 0.25),
-      new THREE.MeshStandardMaterial({ color: 0xff99cc })
-    );
-    mesh.position.y = 0.25;
-    g.add(mesh);
-  } else if (type === 'bear') {
-    mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.38, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xc98a5b })
-    );
-    mesh.position.y = 0.38;
-    g.add(mesh);
-  }
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
 
-  g.traverse(obj => { if (obj.isMesh) { obj.castShadow = true; } });
-  return g;
-}
+    const grid = new THREE.GridHelper(groundSize, 35, 0xffd6b8, 0xffe4cc);
+    grid.position.y = 0.01;
+    scene.add(grid);
 
-function spawnItems() {
-  // 清空旧物体
-  items.forEach(it => scene.remove(it.mesh));
-  items = [];
+    // 边缘外粉边 + 云朵过渡
+    const borderMat = new THREE.MeshStandardMaterial({ color: 0xffd6ec });
+    const borderThickness = 3;
+    const borderLong = groundSize + borderThickness * 2;
+    const b1 = new THREE.Mesh(new THREE.PlaneGeometry(borderLong, borderThickness), borderMat);
+    b1.rotation.x = -Math.PI / 2; b1.position.set(0, -0.02, -groundSize/2 - borderThickness/2); scene.add(b1);
+    const b2 = b1.clone(); b2.position.z = groundSize/2 + borderThickness/2; scene.add(b2);
+    const b3 = new THREE.Mesh(new THREE.PlaneGeometry(borderThickness, groundSize), borderMat);
+    b3.rotation.x = -Math.PI / 2; b3.position.set(-groundSize/2 - borderThickness/2, -0.02, 0); scene.add(b3);
+    const b4 = b3.clone(); b4.position.x = groundSize/2 + borderThickness/2; scene.add(b4);
 
-  const total = 160;
-  for (let i = 0; i < total; i++) {
-    const x = (Math.random() - 0.5) * 34;
-    const z = (Math.random() - 0.5) * 34;
-    // 避开黑洞初始位置
-    if (Math.hypot(x, z) < 3) continue;
-
-    const typeObj = TARGETS[Math.floor(Math.random() * TARGETS.length)];
-    const mesh = createItemMesh(typeObj.key);
-    mesh.position.set(x, 0, z);
-    // 随机旋转
-    mesh.rotation.y = Math.random() * Math.PI * 2;
-    scene.add(mesh);
-    items.push({
-      mesh,
-      type: typeObj.key,
-      active: true,
-      baseScale: 1
-    });
-  }
-}
-
-// ================= 游戏流程 =================
-window.startGame = function() {
-  document.getElementById('cover').style.display = 'none';
-  document.getElementById('game-screen').style.display = 'block';
-  document.getElementById('resultScreen').classList.remove('show');
-
-  initThree();
-
-  // 应用皮肤
-  const skinCfg = skins.find(s => s.id === gameState.skin) || skins[0];
-  rimMesh.material.color.setHex(skinCfg.rimColor);
-
-  // 应用地图
-  const mapCfg = maps.find(m => m.id === gameState.map) || maps[0];
-  scene.children.forEach(c => {
-    if (c.geometry && c.geometry.type === 'PlaneGeometry') {
-      c.material.color.setHex(mapCfg.floorColor);
-    }
-  });
-
-  // 重置状态
-  running = true;
-  timeLeft = TOTAL_TIME;
-  holeSize = 1;
-  counts = {};
-  TARGETS.forEach(t => counts[t.key] = 0);
-
-  holeGroup.position.set(0, 0, 0);
-  holeGroup.scale.set(1, 1, 1);
-  targetPoint.set(0, 0, 0);
-  document.getElementById('sizeBadge').innerText = 'Size 1';
-
-  spawnItems();
-  buildTargetUI();
-  updateTimerUI();
-
-  if (!animateStarted) {
-    animate();
-    animateStarted = true;
-  }
-};
-
-window.backToCover = function() {
-  running = false;
-  document.getElementById('resultScreen').classList.remove('show');
-  document.getElementById('game-screen').style.display = 'none';
-  document.getElementById('cover').style.display = 'flex';
-};
-
-function buildTargetUI() {
-  const box = document.getElementById('targets');
-  box.innerHTML = '';
-  TARGETS.forEach(t => {
-    const div = document.createElement('div');
-    div.className = 'target-card';
-    div.id = 'target-' + t.key;
-    div.innerHTML = `<div class="icon">${t.icon}</div><div class="num" id="num-${t.key}">0/${t.need}</div>`;
-    box.appendChild(div);
-  });
-}
-
-function updateTargetUI(key) {
-  const t = TARGETS.find(x => x.key === key);
-  if (!t) return;
-  const numEl = document.getElementById('num-' + key);
-  const cardEl = document.getElementById('target-' + key);
-  if (numEl) numEl.innerText = `${counts[key]}/${t.need}`;
-  if (counts[key] >= t.need && cardEl) cardEl.classList.add('done');
-}
-
-function updateTimerUI() {
-  const m = Math.floor(timeLeft / 60);
-  const s = Math.floor(timeLeft % 60);
-  document.getElementById('timerBar').innerText =
-    `⏰ ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-function checkWin() {
-  return TARGETS.every(t => counts[t.key] >= t.need);
-}
-
-let animateStarted = false;
-
-function animate() {
-  requestAnimationFrame(animate);
-  if (!renderer) return;
-
-  const dt = Math.min(clock.getDelta(), 0.05);
-
-  if (running) {
-    // 倒计时
-    timeLeft -= dt;
-    if (timeLeft <= 0) {
-      timeLeft = 0;
-      updateTimerUI();
-      endGame(false);
-    } else {
-      updateTimerUI();
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 });
+    for (let i = 0; i < 60; i++) {
+      const cloud = new THREE.Mesh(new THREE.CircleGeometry(2.2 + Math.random() * 2.5, 16), cloudMat);
+      cloud.rotation.x = -Math.PI / 2;
+      const side = Math.floor(Math.random() * 4);
+      const offset = groundSize/2 + 4 + Math.random() * 10;
+      const along = (Math.random() - 0.5) * groundSize;
+      if (side === 0) cloud.position.set(along, -0.03, -offset);
+      else if (side === 1) cloud.position.set(along, -0.03, offset);
+      else if (side === 2) cloud.position.set(-offset, -0.03, along);
+      else cloud.position.set(offset, -0.03, along);
+      scene.add(cloud);
     }
 
-    // 黑洞平滑跟随手指
-    holeGroup.position.x += (targetPoint.x - holeGroup.position.x) * Math.min(1, dt * 12);
-    holeGroup.position.z += (targetPoint.z - holeGroup.position.z) * Math.min(1, dt * 12);
+    // 黑洞
+    const hole = new THREE.Group();
+    const holeInner = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 48),
+      new THREE.MeshBasicMaterial({ color: 0x1a1028 })
+    );
+    holeInner.rotation.x = -Math.PI / 2;
 
-    const currentRadius = holeBaseRadius * holeSize;
-    const hp = holeGroup.position;
+    const holeRim = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1.12, 48),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    holeRim.rotation.x = -Math.PI / 2;
+    holeRim.position.y = -0.005;
 
-    // 吸附与吞噬
-    for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i];
-      if (!it.active) continue;
+    const progressRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.18, 1.34, 48),
+      new THREE.MeshBasicMaterial({ color: 0xfff176, transparent: true, opacity: 0.35 })
+    );
+    progressRing.rotation.x = -Math.PI / 2;
+    progressRing.position.y = -0.004;
 
-      const p = it.mesh.position;
-      const dx = hp.x - p.x;
-      const dz = hp.z - p.z;
-      const dist = Math.hypot(dx, dz);
-      const attractR = currentRadius * 2.2;
+    hole.add(holeInner, holeRim, progressRing);
+    hole.position.set(0, 0.02, 0);
+    scene.add(hole);
 
-      if (dist < attractR) {
-        // 吸向中心
-        const pull = Math.min(1, dt * 7);
-        p.x += dx * pull;
-        p.z += dz * pull;
-        p.y -= dt * 1.8; // 下沉
-        it.mesh.scale.multiplyScalar(1 - dt * 2.2);
-        it.mesh.rotation.y += dt * 5;
+    let holeRadius = 1.0;
+    let targetRadius = 1.0;
+    let score = 0;
+    const maxSpeed = 10;
+    let upgradeProgress = 0;
 
-        // 吞噬判定
-        if (dist < currentRadius * 0.65 || p.y < -0.8) {
-          scene.remove(it.mesh);
-          it.active = false;
-          counts[it.type]++;
-          updateTargetUI(it.type);
+    // 糖果
+    const items = [];
+    const candyColors = [0xff77aa, 0xffb347, 0xff5c8a, 0xffd1e8, 0x9b7bff, 0x7ee0ff];
+    const types = ['candy', 'gummy', 'lolli', 'donut', 'cupcake'];
 
-          // 成长
-          const totalEaten = Object.values(counts).reduce((a, b) => a + b, 0);
-          if (totalEaten % 8 === 0 && holeSize < 2.6) {
-            holeSize += 0.15;
-            holeGroup.scale.set(holeSize, 1, holeSize);
-            document.getElementById('sizeBadge').innerText = `Size ${Math.floor(holeSize * 1.5)}`;
+    function createCandy(type, color) {
+      const g = new THREE.Group();
+      if (type === 'candy') {
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 12), new THREE.MeshStandardMaterial({ color }));
+        ball.position.y = 0.5;
+        const wrapL = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.4, 8), new THREE.MeshStandardMaterial({ color: 0xffd1e8 }));
+        wrapL.rotation.z = Math.PI / 2; wrapL.position.set(-0.6, 0.5, 0);
+        const wrapR = wrapL.clone(); wrapR.rotation.z = -Math.PI / 2; wrapR.position.x = 0.6;
+        g.add(ball, wrapL, wrapR);
+      } else if (type === 'gummy') {
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffb347 }));
+        body.position.y = 0.5;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffc266 }));
+        head.position.y = 1.15;
+        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffb347 }));
+        earL.position.set(-0.28, 1.45, 0);
+        const earR = earL.clone(); earR.position.x = 0.28;
+        g.add(body, head, earL, earR);
+      } else if (type === 'lolli') {
+        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        stick.position.y = 0.5;
+        const candy = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.18, 18), new THREE.MeshStandardMaterial({ color: 0xff5c8a }));
+        candy.rotation.x = Math.PI / 2; candy.position.y = 1.15;
+        g.add(stick, candy);
+      } else if (type === 'donut') {
+        const donut = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.23, 10, 22), new THREE.MeshStandardMaterial({ color: 0xffaacc }));
+        donut.rotation.x = Math.PI / 2; donut.position.y = 0.28;
+        g.add(donut);
+      } else if (type === 'cupcake') {
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.36, 0.6, 12), new THREE.MeshStandardMaterial({ color: 0xf7d9a8 }));
+        base.position.y = 0.3;
+        const top = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffb3d9 }));
+        top.position.y = 0.78;
+        g.add(base, top);
+      }
+      g.traverse(obj => { if (obj.isMesh) obj.castShadow = true; });
+      return g;
+    }
+
+    const totalItems = 140;
+    for (let i = 0; i < totalItems; i++) {
+      const type = types[Math.floor(Math.random() * types.length)];
+      const color = candyColors[Math.floor(Math.random() * candyColors.length)];
+      const mesh = createCandy(type, color);
+      const x = (Math.random() - 0.5) * (groundSize - 6);
+      const z = (Math.random() - 0.5) * (groundSize - 6);
+      if (Math.hypot(x, z) < 3) continue;
+      mesh.position.set(x, 0, z);
+      mesh.rotation.y = Math.random() * Math.PI * 2;
+      scene.add(mesh);
+      items.push({ mesh, radius: 0.7, score: 1, grow: 0.08, state: 'idle', velY: 0 });
+    }
+
+    // 摇杆事件
+    const joyBase = document.getElementById('joystick-base');
+    const joyKnob = document.getElementById('joystick-knob');
+    const tipEl = document.getElementById('tip');
+    const maxJoyRadius = 55;
+    let activePointerId = null;
+    let startX = 0, startY = 0;
+    let inputX = 0, inputZ = 0;
+
+    function showJoystick(x, y) {
+      joyBase.style.left = x + 'px'; joyBase.style.top = y + 'px'; joyBase.style.display = 'block';
+      joyKnob.style.left = x + 'px'; joyKnob.style.top = y + 'px'; joyKnob.style.display = 'block';
+      if (tipEl) tipEl.style.display = 'none';
+    }
+    function hideJoystick() {
+      joyBase.style.display = 'none'; joyKnob.style.display = 'none';
+    }
+
+    window.addEventListener('pointerdown', e => {
+      if (activePointerId !== null) return;
+      activePointerId = e.pointerId;
+      startX = e.clientX; startY = e.clientY;
+      showJoystick(startX, startY);
+    }, { passive: false });
+
+    window.addEventListener('pointermove', e => {
+      if (e.pointerId !== activePointerId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > maxJoyRadius) {
+        // 出格站停
+        inputX = 0; inputZ = 0;
+        joyKnob.style.left = (startX + (dx / dist) * maxJoyRadius) + 'px';
+        joyKnob.style.top = (startY + (dy / dist) * maxJoyRadius) + 'px';
+        return;
+      }
+      if (dist < 4) { inputX = 0; inputZ = 0; joyKnob.style.left = startX + 'px'; joyKnob.style.top = startY + 'px'; return; }
+
+      const nx = dx / dist; const ny = dy / dist;
+      joyKnob.style.left = (startX + dx) + 'px';
+      joyKnob.style.top = (startY + dy) + 'px';
+      const strength = dist / maxJoyRadius;
+      inputX = nx * strength;
+      inputZ = ny * strength;
+    }, { passive: false });
+
+    function endTouch(e) {
+      if (e.pointerId !== activePointerId) return;
+      activePointerId = null; inputX = 0; inputZ = 0; hideJoystick();
+    }
+    window.addEventListener('pointerup', endTouch);
+    window.addEventListener('pointercancel', endTouch);
+    document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+    // 主循环
+    const clock = new THREE.Clock();
+    const hudEl = document.getElementById('hud');
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      hole.position.x += inputX * maxSpeed * dt;
+      hole.position.z += inputZ * maxSpeed * dt;
+
+      const limit = groundSize / 2 - holeRadius;
+      hole.position.x = Math.max(-limit, Math.min(limit, hole.position.x));
+      hole.position.z = Math.max(-limit, Math.min(limit, hole.position.z));
+
+      holeRadius = THREE.MathUtils.lerp(holeRadius, targetRadius, 6 * dt);
+      hole.scale.set(holeRadius, 1, holeRadius);
+
+      progressRing.rotation.z += dt * 1.5;
+      progressRing.material.opacity = 0.35 + upgradeProgress * 0.65;
+      progressRing.material.color.setHSL(0.13, 1, 0.55 + upgradeProgress * 0.25);
+
+      let remaining = 0;
+      items.forEach(item => {
+        if (item.state === 'eaten') return;
+        remaining++;
+        if (item.state === 'idle') {
+          const dx = hole.position.x - item.mesh.position.x;
+          const dz = hole.position.z - item.mesh.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (holeRadius > item.radius && dist < holeRadius - item.radius * 0.25) {
+            item.state = 'falling';
           }
-
-          if (checkWin()) {
-            endGame(true);
+        } else if (item.state === 'falling') {
+          item.mesh.position.x = THREE.MathUtils.lerp(item.mesh.position.x, hole.position.x, 8 * dt);
+          item.mesh.position.z = THREE.MathUtils.lerp(item.mesh.position.z, hole.position.z, 8 * dt);
+          item.velY += 28 * dt;
+          item.mesh.position.y -= item.velY * dt;
+          item.mesh.rotation.x += 4 * dt;
+          item.mesh.rotation.z += 2 * dt;
+          if (item.mesh.position.y < -4) {
+            item.state = 'eaten';
+            scene.remove(item.mesh);
+            score += item.score;
+            targetRadius += item.grow;
+            upgradeProgress += 0.02;
+            if (upgradeProgress >= 1) upgradeProgress = 0;
           }
         }
-      }
+      });
+
+      const isPortrait = window.innerHeight > window.innerWidth;
+      const portraitZoom = isPortrait ? 1.45 : 1.0;
+      const camOffsetY = (9 + holeRadius * 4) * portraitZoom;
+      const camOffsetZ = (8 + holeRadius * 3.8) * portraitZoom;
+
+      camera.position.lerp(new THREE.Vector3(hole.position.x, camOffsetY, hole.position.z + camOffsetZ), 5 * dt);
+      camera.lookAt(hole.position.x, 0, hole.position.z);
+
+      hudEl.textContent = `分数: ${score} | 半径: ${holeRadius.toFixed(2)} | 剩余: ${remaining}`;
+      renderer.render(scene, camera);
     }
-  }
 
-  renderer.render(scene, camera);
-}
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
 
-function endGame(win) {
-  running = false;
-  const screen = document.getElementById('resultScreen');
-  const title = document.getElementById('resultTitle');
-  const desc = document.getElementById('resultDesc');
-  title.innerText = win ? '🎉 挑战成功！' : '⏰ 时间到！';
-  title.style.color = win ? '#39c22e' : '#ff4d94';
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  desc.innerText = win ? `你完成了所有目标，总共吞噬 ${total} 个物品！` : `时间用完啦，总共吞噬了 ${total} 个物品。`;
-  screen.classList.add('show');
-}
-</script>
+    animate();
+  </script>
 </body>
 </html>
