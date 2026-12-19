@@ -730,12 +730,12 @@
     window.restartGame = function () {
       resetGame();
     };
-    // 开启局部裁剪（确保物品掉进洞里时下半身被完美遮挡）
+       // 开启局部裁剪（确保物品掉进洞里时下半身被完美遮挡）
     renderer.localClippingEnabled = true;
     const holeClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.015);
 
     // ==========================================
-    // 主循环（真实裁剪遮挡 + 大物物理阻挡 + 重力失衡跌落）
+    // 主循环（防抖平滑滑动 + 真实裁剪遮挡 + 重力失衡跌落）
     // ==========================================
     const clock = new THREE.Clock();
     const tmpQuat = new THREE.Quaternion();
@@ -754,9 +754,12 @@
           endGame(holeSizeLevel >= MAX_LEVEL);
         }
 
-        // 1. 黑洞移动
-        hole.position.x += inputX * maxSpeed * dt;
-        hole.position.z += inputZ * maxSpeed * dt;
+        // 1. 计算黑洞目标位置（先算预期位置，避免直接改坐标引起镜头抖动）
+        const limit = PLAY_HALF - holeRadius;
+        let nextX = hole.position.x + inputX * maxSpeed * dt;
+        let nextZ = hole.position.z + inputZ * maxSpeed * dt;
+        nextX = Math.max(-limit, Math.min(limit, nextX));
+        nextZ = Math.max(-limit, Math.min(limit, nextZ));
 
         // 2. 平滑升级半径 + 吞咽Q弹回弹
         holeRadius = THREE.MathUtils.lerp(holeRadius, targetRadius, 5 * dt);
@@ -776,7 +779,7 @@
         progressRing.material.opacity = 0.18 + progress * 0.82;
         progressRing.material.color.setHSL(0.13, 1, 0.45 + progress * 0.4);
 
-        // 3. 物品物理判定（可吞噬 vs 吃不下阻挡）
+        // 3. 物品物理判定（可吞噬 vs 吃不下平滑滑动）
         items.forEach(item => {
           if (item.state === 'eaten') return;
 
@@ -784,20 +787,20 @@
             // 晃动回弹恢复
             if (item.wobble) {
               item.wobble *= Math.pow(0.05, dt);
-              item.mesh.rotation.z = Math.sin(clock.elapsedTime * 35) * item.wobble;
+              item.mesh.rotation.z = Math.sin(clock.elapsedTime * 30) * item.wobble;
               if (item.wobble < 0.005) {
                 item.wobble = 0;
                 item.mesh.rotation.z = 0;
               }
             }
 
-            const dx = hole.position.x - item.mesh.position.x;
-            const dz = hole.position.z - item.mesh.position.z;
+            const dx = nextX - item.mesh.position.x;
+            const dz = nextZ - item.mesh.position.z;
             const dist = Math.hypot(dx, dz);
-            const canEat = holeRadius > item.radius * 1.12; // 严格要求黑洞比物品大一圈
+            const canEat = holeRadius > item.radius * 1.12;
 
             if (canEat) {
-              // 只有物体中心进入黑洞内部（距离 < 黑洞半径 - 物体半径*0.25）才失去支撑开始下坠
+              // 物体中心进入黑洞内部才失去支撑开始下坠
               if (dist < holeRadius - item.radius * 0.25) {
                 item.state = 'falling';
                 item.velY = 0;
@@ -811,7 +814,7 @@
                 item.tiltAngle = 0;
                 item.flipSpeed = (1.2 + item.radius * 1.1);
 
-                // 开启洞口水平面裁剪：低于地面的部分自动消失，不再穿地板穿帮！
+                // 开启洞口水平面裁剪：低于地面的部分自动消失
                 item.mesh.traverse(obj => {
                   if (obj.isMesh && obj.material) {
                     obj.material = obj.material.clone();
@@ -820,27 +823,26 @@
                 });
               }
             } else {
-              // 【吃不下时的合理物理反馈】：防止穿模！
-              const minSep = holeRadius + item.radius * 0.82;
+              // 【防抖柔性阻挡】：只施加柔和推力让黑洞顺着边缘滑开，绝不硬弹
+              const minSep = holeRadius + item.radius * 0.78;
               if (dist < minSep && dist > 0.0001) {
                 const overlap = minSep - dist;
-                const nx = dx / dist; // 指向黑洞的法线
+                const nx = dx / dist;
                 const nz = dz / dist;
 
                 if (item.radius > holeRadius * 1.45) {
-                  // 巨型物体（如大蛋糕、大布丁）：推不动，黑洞被挡住！
-                  hole.position.x += nx * overlap;
-                  hole.position.z += nz * overlap;
-                  item.wobble = 0.04; // 轻微震动提示吃不下
+                  // 巨型物体（大蛋糕/大布丁）：柔和阻挡黑洞，让黑洞顺着边缘滑走
+                  nextX += nx * overlap * 0.45;
+                  nextZ += nz * overlap * 0.45;
+                  item.wobble = 0.03;
                 } else {
-                  // 中等物体（如大杯饮料、小熊）：黑洞推着它滑动一点，自己也被阻滞一半
-                  hole.position.x += nx * overlap * 0.55;
-                  hole.position.z += nz * overlap * 0.55;
-                  item.mesh.position.x -= nx * overlap * 0.45;
-                  item.mesh.position.z -= nz * overlap * 0.45;
-                  item.wobble = 0.08;
+                  // 中等物体（大杯饮料/小熊）：轻轻推开物体，黑洞略微减速滑过
+                  nextX += nx * overlap * 0.25;
+                  nextZ += nz * overlap * 0.25;
+                  item.mesh.position.x -= nx * overlap * 0.35;
+                  item.mesh.position.z -= nz * overlap * 0.35;
+                  item.wobble = 0.06;
 
-                  // 防止把物体推出围栏外
                   const itemLimit = PLAY_HALF - item.radius;
                   item.mesh.position.x = Math.max(-itemLimit, Math.min(itemLimit, item.mesh.position.x));
                   item.mesh.position.z = Math.max(-itemLimit, Math.min(itemLimit, item.mesh.position.z));
@@ -887,24 +889,26 @@
           }
         });
 
-        // 4. 边界限制（放在碰撞之后，保证黑洞绝不会挤出围栏）
-        const limit = PLAY_HALF - holeRadius;
-        hole.position.x = Math.max(-limit, Math.min(limit, hole.position.x));
-        hole.position.z = Math.max(-limit, Math.min(limit, hole.position.z));
+        // 4. 最终边界钳制 + 平滑插值更新黑洞坐标（彻底消除任何微颤）
+        nextX = Math.max(-limit, Math.min(limit, nextX));
+        nextZ = Math.max(-limit, Math.min(limit, nextZ));
+        const smoothMove = Math.min(1, 22 * dt);
+        hole.position.x = THREE.MathUtils.lerp(hole.position.x, nextX, smoothMove);
+        hole.position.z = THREE.MathUtils.lerp(hole.position.z, nextZ, smoothMove);
 
-        // 5. 相机跟随
+        // 5. 相机稳定跟随
         const cp = camParams();
         const camMargin = 6.5;
         const targetCamX = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.x));
         const targetCamZ = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.z));
 
-        camCenter.x = THREE.MathUtils.lerp(camCenter.x, targetCamX, 5 * dt);
-        camCenter.z = THREE.MathUtils.lerp(camCenter.z, targetCamZ, 5 * dt);
+        const camSmooth = Math.min(1, 6 * dt);
+        camCenter.x = THREE.MathUtils.lerp(camCenter.x, targetCamX, camSmooth);
+        camCenter.z = THREE.MathUtils.lerp(camCenter.z, targetCamZ, camSmooth);
 
-        camera.position.lerp(
-          new THREE.Vector3(camCenter.x, cp.h, camCenter.z + cp.back),
-          5 * dt
-        );
+        camera.position.x = THREE.MathUtils.lerp(camera.position.x, camCenter.x, camSmooth);
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, cp.h, camSmooth);
+        camera.position.z = THREE.MathUtils.lerp(camera.position.z, camCenter.z + cp.back, camSmooth);
         camera.lookAt(camCenter.x, cp.lookY, camCenter.z - cp.ahead);
 
         if (creamSouth) {
@@ -926,201 +930,3 @@
   </script>
 </body>
 </html>
-    // 开启局部裁剪（确保物品掉进洞里时下半身被完美遮挡）
-    renderer.localClippingEnabled = true;
-    const holeClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.015);
-
-    // ==========================================
-    // 主循环（真实裁剪遮挡 + 大物物理阻挡 + 重力失衡跌落）
-    // ==========================================
-    const clock = new THREE.Clock();
-    const tmpQuat = new THREE.Quaternion();
-    let holePulse = 1.0; // 黑洞吞咽时的Q弹缩放系数
-
-    function animate() {
-      requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-
-      if (running) {
-        timeLeft -= dt;
-        updateTimerUI();
-        if (timeLeft <= 0) {
-          timeLeft = 0;
-          updateTimerUI();
-          endGame(holeSizeLevel >= MAX_LEVEL);
-        }
-
-        // 1. 黑洞移动
-        hole.position.x += inputX * maxSpeed * dt;
-        hole.position.z += inputZ * maxSpeed * dt;
-
-        // 2. 平滑升级半径 + 吞咽Q弹回弹
-        holeRadius = THREE.MathUtils.lerp(holeRadius, targetRadius, 5 * dt);
-        holePulse = THREE.MathUtils.lerp(holePulse, 1.0, 12 * dt);
-        const visualRadius = holeRadius * holePulse;
-        hole.scale.set(visualRadius, 1, visualRadius);
-
-        // 进度环动画
-        let progress = 1;
-        if (holeSizeLevel < MAX_LEVEL) {
-          const prev = LEVEL_THRESHOLDS[holeSizeLevel - 1];
-          const next = LEVEL_THRESHOLDS[holeSizeLevel];
-          progress = (score - prev) / (next - prev);
-          progress = Math.max(0, Math.min(1, progress));
-        }
-        progressRing.rotation.z += dt * (1.2 + progress * 3);
-        progressRing.material.opacity = 0.18 + progress * 0.82;
-        progressRing.material.color.setHSL(0.13, 1, 0.45 + progress * 0.4);
-
-        // 3. 物品物理判定（可吞噬 vs 吃不下阻挡）
-        items.forEach(item => {
-          if (item.state === 'eaten') return;
-
-          if (item.state === 'idle') {
-            // 晃动回弹恢复
-            if (item.wobble) {
-              item.wobble *= Math.pow(0.05, dt);
-              item.mesh.rotation.z = Math.sin(clock.elapsedTime * 35) * item.wobble;
-              if (item.wobble < 0.005) {
-                item.wobble = 0;
-                item.mesh.rotation.z = 0;
-              }
-            }
-
-            const dx = hole.position.x - item.mesh.position.x;
-            const dz = hole.position.z - item.mesh.position.z;
-            const dist = Math.hypot(dx, dz);
-            const canEat = holeRadius > item.radius * 1.12; // 严格要求黑洞比物品大一圈
-
-            if (canEat) {
-              // 只有物体中心进入黑洞内部（距离 < 黑洞半径 - 物体半径*0.25）才失去支撑开始下坠
-              if (dist < holeRadius - item.radius * 0.25) {
-                item.state = 'falling';
-                item.velY = 0;
-                item.startQuat = item.mesh.quaternion.clone();
-
-                const nx = dx / (dist || 1);
-                const nz = dz / (dist || 1);
-                item.tiltAxis.set(nz, 0, -nx).normalize();
-
-                item.weight = Math.max(0.6, item.radius);
-                item.tiltAngle = 0;
-                item.flipSpeed = (1.2 + item.radius * 1.1);
-
-                // 开启洞口水平面裁剪：低于地面的部分自动消失，不再穿地板穿帮！
-                item.mesh.traverse(obj => {
-                  if (obj.isMesh && obj.material) {
-                    obj.material = obj.material.clone();
-                    obj.material.clippingPlanes = [holeClipPlane];
-                  }
-                });
-              }
-            } else {
-              // 【吃不下时的合理物理反馈】：防止穿模！
-              const minSep = holeRadius + item.radius * 0.82;
-              if (dist < minSep && dist > 0.0001) {
-                const overlap = minSep - dist;
-                const nx = dx / dist; // 指向黑洞的法线
-                const nz = dz / dist;
-
-                if (item.radius > holeRadius * 1.45) {
-                  // 巨型物体（如大蛋糕、大布丁）：推不动，黑洞被挡住！
-                  hole.position.x += nx * overlap;
-                  hole.position.z += nz * overlap;
-                  item.wobble = 0.04; // 轻微震动提示吃不下
-                } else {
-                  // 中等物体（如大杯饮料、小熊）：黑洞推着它滑动一点，自己也被阻滞一半
-                  hole.position.x += nx * overlap * 0.55;
-                  hole.position.z += nz * overlap * 0.55;
-                  item.mesh.position.x -= nx * overlap * 0.45;
-                  item.mesh.position.z -= nz * overlap * 0.45;
-                  item.wobble = 0.08;
-
-                  // 防止把物体推出围栏外
-                  const itemLimit = PLAY_HALF - item.radius;
-                  item.mesh.position.x = Math.max(-itemLimit, Math.min(itemLimit, item.mesh.position.x));
-                  item.mesh.position.z = Math.max(-itemLimit, Math.min(itemLimit, item.mesh.position.z));
-                }
-              }
-            }
-          } else if (item.state === 'falling') {
-            // 向黑洞中心收缩拉扯
-            const pull = Math.min(1, dt * (7.5 + item.weight * 1.8));
-            item.mesh.position.x = THREE.MathUtils.lerp(item.mesh.position.x, hole.position.x, pull);
-            item.mesh.position.z = THREE.MathUtils.lerp(item.mesh.position.z, hole.position.z, pull);
-
-            const curDist = Math.hypot(
-              hole.position.x - item.mesh.position.x,
-              hole.position.z - item.mesh.position.z
-            );
-            const normDist = Math.min(1, curDist / Math.max(0.1, holeRadius));
-
-            // 保留原有朝向的基础上，向洞心倾倒翻滚
-            const targetTilt = (1 - normDist) * (Math.PI * 0.65);
-            item.tiltAngle = THREE.MathUtils.lerp(item.tiltAngle, targetTilt, (8 + item.weight * 2) * dt);
-
-            tmpQuat.setFromAxisAngle(item.tiltAxis, item.tiltAngle);
-            item.mesh.quaternion.copy(tmpQuat).multiply(item.startQuat);
-
-            // 重力加速下坠
-            const gravity = 26 + item.weight * 8;
-            item.velY += gravity * dt;
-            item.mesh.position.y -= item.velY * dt;
-
-            // 额外翻滚角速度
-            item.tiltAngle += dt * item.flipSpeed;
-
-            // 完全沉入洞底后结算销毁
-            const sinkDepth = Math.max(1.8, item.radius * 2.2);
-            if (item.mesh.position.y < -sinkDepth) {
-              item.state = 'eaten';
-              scene.remove(item.mesh);
-              score += item.score;
-              holePulse = 1.09; // 吞咽Q弹反馈
-              checkLevelUp();
-              updateScoreAndLevelUI();
-            }
-          }
-        });
-
-        // 4. 边界限制（放在碰撞之后，保证黑洞绝不会挤出围栏）
-        const limit = PLAY_HALF - holeRadius;
-        hole.position.x = Math.max(-limit, Math.min(limit, hole.position.x));
-        hole.position.z = Math.max(-limit, Math.min(limit, hole.position.z));
-
-        // 5. 相机跟随
-        const cp = camParams();
-        const camMargin = 6.5;
-        const targetCamX = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.x));
-        const targetCamZ = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.z));
-
-        camCenter.x = THREE.MathUtils.lerp(camCenter.x, targetCamX, 5 * dt);
-        camCenter.z = THREE.MathUtils.lerp(camCenter.z, targetCamZ, 5 * dt);
-
-        camera.position.lerp(
-          new THREE.Vector3(camCenter.x, cp.h, camCenter.z + cp.back),
-          5 * dt
-        );
-        camera.lookAt(camCenter.x, cp.lookY, camCenter.z - cp.ahead);
-
-        if (creamSouth) {
-          creamSouth.visible = !(camera.position.z > PLAY_HALF - 0.9 && camera.position.y < 7.5);
-        }
-      }
-
-      renderer.render(scene, camera);
-    }
-
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    resetGame();
-    animate();
-  </script>
-</body>
-</html>
-
-   
