@@ -9,37 +9,25 @@
     html, body { width: 100%; height: 100%; overflow: hidden; background: #ffe3ee; touch-action: none; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; }
 
     #top-bar {
-      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
-      display: flex; flex-direction: column; align-items: center; gap: 8px;
-      z-index: 10; pointer-events: none; width: 96%;
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px;
+      z-index: 10; pointer-events: none;
     }
-    .timer-size-row { display: flex; align-items: center; gap: 8px; }
     #timer {
       color: #fff; background: #6b8cff;
-      padding: 5px 16px; border-radius: 18px; font-size: 17px; font-weight: 900;
+      padding: 6px 18px; border-radius: 20px; font-size: 18px; font-weight: 900;
       border: 3px solid #fff; box-shadow: 0 4px 10px rgba(120,90,160,0.2);
     }
     #size-badge {
       color: #ffeb3b; background: rgba(105,70,155,0.82);
-      padding: 5px 13px; border-radius: 16px; font-size: 15px; font-weight: 900;
+      padding: 6px 14px; border-radius: 18px; font-size: 16px; font-weight: 900;
       border: 2px solid #fff; text-shadow: 1px 1px 0 #4a2a7a;
     }
     #score-badge {
-      color: #7a4b8c; background: rgba(255,255,255,0.9);
-      padding: 5px 13px; border-radius: 16px; font-size: 15px; font-weight: 900;
+      color: #7a4b8c; background: rgba(255,255,255,0.92);
+      padding: 6px 14px; border-radius: 18px; font-size: 16px; font-weight: 900;
       border: 2px solid #fff;
     }
-    #targets { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-    .target-card {
-      background: linear-gradient(180deg, #8aa4ff, #5a74e8);
-      border: 3px solid #fff; border-radius: 14px;
-      width: 64px; padding: 4px 2px; text-align: center; color: #fff;
-      box-shadow: 0 3px 6px rgba(0,0,0,0.15);
-      transition: background 0.2s;
-    }
-    .target-card .icon { font-size: 20px; line-height: 1.1; }
-    .target-card .num { font-size: 12px; font-weight: bold; margin-top: 1px; }
-    .target-card.done { background: linear-gradient(180deg, #7dff6b, #2eb82e); }
 
     #joystick-base {
       position: fixed; width: 110px; height: 110px; border-radius: 50%;
@@ -85,11 +73,9 @@
 </head>
 <body>
   <div id="top-bar">
-    <div class="timer-size-row">
-      <div id="timer">⏰ 03:27</div>
-      <div id="size-badge">Lv.1</div>
-      <div id="score-badge">分数 0</div>
-    </div>
+    <div id="timer">⏰ 03:27</div>
+    <div id="size-badge">Lv.1</div>
+    <div id="score-badge">分数 0</div>
   </div>
 
   <div id="tip">按住屏幕任意位置拖动控制黑洞</div>
@@ -98,7 +84,7 @@
 
   <div id="result-screen">
     <div class="result-box">
-      <h2 id="result-title">胜利！</h2>
+      <h2 id="result-title">时间到！</h2>
       <p id="result-desc"></p>
       <button class="result-btn" onclick="restartGame()">再来一局</button>
     </div>
@@ -107,47 +93,45 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script>
     // ==========================================
-    // 规则配置
+    // 规则与地图尺寸
     // ==========================================
     const TOTAL_TIME = 207;
-    const MAP_SCALE = 1.4;           // 地图放大倍数（1 = 原大小，想再大/小改这里）
-    const GROUND_SIZE = 52 * MAP_SCALE;   // 整张蛋糕地图宽
-    const PLAY_HALF = 18.4 * MAP_SCALE;          // 内部平坦活动区半宽（外面一圈是凸起奶油）
+    const MAP_SCALE = 2.4;
+    const GROUND_SIZE = 52 * MAP_SCALE;
+    const PLAY_HALF = 18.4 * MAP_SCALE;
+    const BORDER_BAND = 22.4 * MAP_SCALE;
     const MAX_LEVEL = 8;
 
     const LEVEL_THRESHOLDS = [0, 50, 120, 240, 420, 840, 1500, 2000];
     const LEVEL_RADIUS = [0.80, 1.10, 1.40, 1.75, 2.10, 2.50, 2.75, 3.00];
 
-    // radius = 糖果在地上占的半径，模型会自动缩放到这个大小。
-    // 规则：比上一级黑洞大（会卡着吃不下），比本级黑洞小（刚好吃得下）
-    // 黑洞半径 LEVEL_RADIUS = 0.80 / 1.10 / 1.40 / 1.75 / 2.10 / 2.50 / 2.75 / 3.00
     const TARGET_CONFIG = [
-      { key: 'candy',   name: '糖果',       minLevel: 1, radius: 0.35, score: 1,   spawn: 70 },
-      { key: 'cracker', name: '苏打饼干',   minLevel: 1, radius: 0.50, score: 2,   spawn: 45 },
-      { key: 'lolli',   name: '棒棒糖',     minLevel: 1, radius: 0.50, score: 2,   spawn: 45 },
-      { key: 'macaron', name: '马卡龙',     minLevel: 1, radius: 0.62, score: 3,   spawn: 35 },
-      { key: 'cookie',  name: '曲奇',       minLevel: 2, radius: 0.85, score: 4,   spawn: 30 },
-      { key: 'gummy',   name: '小熊软糖',   minLevel: 2, radius: 0.92, score: 5,   spawn: 30 },
-      { key: 'choc',    name: '巧克力',     minLevel: 2, radius: 0.95, score: 6,   spawn: 25 },
-      { key: 'popsicle',name: '雪糕条',     minLevel: 3, radius: 1.15, score: 9,   spawn: 20 },
-      { key: 'donut',   name: '甜甜圈',     minLevel: 3, radius: 1.20, score: 10,  spawn: 16 },
-      { key: 'mbag',    name: '一整包M豆',  minLevel: 3, radius: 1.25, score: 10,  spawn: 16 },
-      { key: 'cupcake', name: '纸杯蛋糕',   minLevel: 4, radius: 1.50, score: 15,  spawn: 12 },
-      { key: 'cup',     name: '汽水杯',     minLevel: 4, radius: 1.50, score: 16,  spawn: 10 },
-      { key: 'slice',   name: '单片蛋糕',   minLevel: 4, radius: 1.58, score: 18,  spawn: 8 },
-      { key: 'bottle',  name: '汽水瓶',     minLevel: 5, radius: 1.85, score: 28,  spawn: 5 },
-      { key: 'pudding', name: '布丁',       minLevel: 6, radius: 2.20, score: 35,  spawn: 4 },
-      { key: 'cake',    name: '整块蛋糕',   minLevel: 7, radius: 2.50, score: 60,  spawn: 3 },
-      { key: 'cake3',   name: '三层生日蛋糕', minLevel: 8, radius: 2.75, score: 100, spawn: 2 }
+      { key: 'candy',   name: '糖果',         radius: 0.35, score: 1,   spawn: 110 },
+      { key: 'cracker', name: '苏打饼干',     radius: 0.50, score: 2,   spawn: 75 },
+      { key: 'lolli',   name: '棒棒糖',       radius: 0.50, score: 2,   spawn: 75 },
+      { key: 'macaron', name: '马卡龙',       radius: 0.62, score: 3,   spawn: 60 },
+      { key: 'cookie',  name: '曲奇',         radius: 0.85, score: 4,   spawn: 50 },
+      { key: 'gummy',   name: '小熊软糖',     radius: 0.92, score: 5,   spawn: 50 },
+      { key: 'choc',    name: '巧克力',       radius: 0.95, score: 6,   spawn: 42 },
+      { key: 'popsicle',name: '雪糕条',       radius: 1.15, score: 9,   spawn: 34 },
+      { key: 'donut',   name: '甜甜圈',       radius: 1.20, score: 10,  spawn: 28 },
+      { key: 'mbag',    name: '一整包M豆',    radius: 1.25, score: 10,  spawn: 28 },
+      { key: 'cupcake', name: '纸杯蛋糕',     radius: 1.50, score: 15,  spawn: 20 },
+      { key: 'cup',     name: '汽水杯',       radius: 1.50, score: 16,  spawn: 18 },
+      { key: 'slice',   name: '单片蛋糕',     radius: 1.58, score: 18,  spawn: 14 },
+      { key: 'bottle',  name: '汽水瓶',       radius: 1.85, score: 28,  spawn: 9 },
+      { key: 'pudding', name: '布丁',         radius: 2.20, score: 35,  spawn: 7 },
+      { key: 'cake',    name: '整块蛋糕',     radius: 2.50, score: 60,  spawn: 5 },
+      { key: 'cake3',   name: '三层生日蛋糕', radius: 2.75, score: 100, spawn: 3 }
     ];
 
     // ==========================================
-    // 场景与灯光（强化糖霜高光和体积感）
+    // 场景与灯光
     // ==========================================
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xffdbe9);
 
-    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 300);
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 400);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -161,7 +145,6 @@
     scene.add(new THREE.AmbientLight(0xfff0f6, 0.58));
     scene.add(new THREE.HemisphereLight(0xffffff, 0xffb6d4, 0.62));
 
-    // 主光（从右上打下来，让奶油褶子有明显高光与阴影）
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
     keyLight.position.set(20 * MAP_SCALE, 32 * MAP_SCALE, 18 * MAP_SCALE);
     keyLight.castShadow = true;
@@ -177,222 +160,88 @@
     keyLight.shadow.normalBias = 0.04;
     scene.add(keyLight);
 
-    // 暖色补光，增加奶油通透感
     const fillLight = new THREE.DirectionalLight(0xffe4f0, 0.5);
-    fillLight.position.set(-18, 16, -14);
+    fillLight.position.set(-18 * MAP_SCALE, 16 * MAP_SCALE, -14 * MAP_SCALE);
     scene.add(fillLight);
 
     // ==========================================
-    // 外层粉色底 + 3D 蛋糕托盘侧壁
+    // 外层粉底 + 托盘侧壁
     // ==========================================
     const outerPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(300, 300),
+      new THREE.PlaneGeometry(400 * MAP_SCALE, 400 * MAP_SCALE),
       new THREE.MeshBasicMaterial({ color: 0xffdbe9 })
     );
     outerPlane.rotation.x = -Math.PI / 2;
-    outerPlane.position.y = -1.4;
+    outerPlane.position.y = -1.8;
     scene.add(outerPlane);
 
-    // 四周粉色蛋糕托盘厚边（让整个地图像厚蛋糕台，而不是薄纸）
     const trayGroup = new THREE.Group();
-    const trayMat = new THREE.MeshStandardMaterial({
-      color: 0xffc7dd,
-      roughness: 0.55,
-      metalness: 0.0
-    });
-    const trayThickness = 1.2;
-    const trayHeight = 1.8;
-    const trayY = -trayHeight / 2 + 0.25;
+    const trayMat = new THREE.MeshStandardMaterial({ color: 0xffc7dd, roughness: 0.55 });
+    const trayThickness = 1.6;
+    const trayHeight = 2.4;
+    const trayY = -trayHeight / 2 + 0.3;
 
-    const sideN = new THREE.Mesh(new THREE.BoxGeometry(GROUND_SIZE + 0.8, trayHeight, trayThickness), trayMat);
-    sideN.position.set(0, trayY, -GROUND_SIZE / 2 - trayThickness / 2 + 0.2);
+    const sideN = new THREE.Mesh(new THREE.BoxGeometry(GROUND_SIZE + 1.2, trayHeight, trayThickness), trayMat);
+    sideN.position.set(0, trayY, -GROUND_SIZE / 2 - trayThickness / 2 + 0.3);
     const sideS = sideN.clone();
-    sideS.position.z = GROUND_SIZE / 2 + trayThickness / 2 - 0.2;
-    const sideW = new THREE.Mesh(new THREE.BoxGeometry(trayThickness, trayHeight, GROUND_SIZE + 0.8), trayMat);
-    sideW.position.set(-GROUND_SIZE / 2 - trayThickness / 2 + 0.2, trayY, 0);
+    sideS.position.z = GROUND_SIZE / 2 + trayThickness / 2 - 0.3;
+    const sideW = new THREE.Mesh(new THREE.BoxGeometry(trayThickness, trayHeight, GROUND_SIZE + 1.2), trayMat);
+    sideW.position.set(-GROUND_SIZE / 2 - trayThickness / 2 + 0.3, trayY, 0);
     const sideE = sideW.clone();
-    sideE.position.x = GROUND_SIZE / 2 + trayThickness / 2 - 0.2;
+    sideE.position.x = GROUND_SIZE / 2 + trayThickness / 2 - 0.3;
     trayGroup.add(sideN, sideS, sideW, sideE);
     scene.add(trayGroup);
 
     // ==========================================
-    // 地面（平面底，接收阴影 + 基础奶油色）
+    // 奶油波点地面
     // ==========================================
     const baseGround = new THREE.Mesh(
       new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
-      new THREE.MeshStandardMaterial({ color: 0xfff3dc, roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ color: 0xfff5e4, roughness: 0.9 })
     );
     baseGround.rotation.x = -Math.PI / 2;
-    baseGround.position.y = -0.02;
+    baseGround.position.y = 0;
     baseGround.receiveShadow = true;
     scene.add(baseGround);
 
-    // ==========================================
-    // 把 map.png 变成真正 3D 浮雕奶油边框
-    // ==========================================
-    function smoothstep(edge0, edge1, x) {
-      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-      return t * t * (3 - 2 * t);
-    }
-
-    function buildReliefMapFromImage(img) {
-      const N = 192;
-      const canvas = document.createElement('canvas');
-      canvas.width = N; canvas.height = N;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, N, N);
-      const data = ctx.getImageData(0, 0, N, N).data;
-
-      const heightArr = new Float32Array(N * N);
-      const roughArr = new Uint8Array(N * N);
-
-      for (let y = 0; y < N; y++) {
-        for (let x = 0; x < N; x++) {
-          const idx = (y * N + x) * 4;
-          const r = data[idx] / 255;
-          const g = data[idx + 1] / 255;
-          const b = data[idx + 2] / 255;
-          const lum = r * 0.299 + g * 0.587 + b * 0.114;
-
-          const u = x / (N - 1);
-          const v = y / (N - 1);
-          const edgeDist = Math.min(u, 1 - u, v, 1 - v);
-
-          // 边框区域（图片外圈约 13.5% 是奶油花边）
-          const borderT = Math.max(0, Math.min(1, (0.14 - edgeDist) / 0.14));
-          const borderMask = smoothstep(0.0, 0.22, borderT);
-
-          // 挤花拱起轮廓
-          const arch = Math.sin(borderT * Math.PI);
-
-          // 四角玫瑰凸起更高
-          const cornerX = Math.min(u, 1 - u);
-          const cornerY = Math.min(v, 1 - v);
-          const cornerDist = Math.hypot(cornerX, cornerY);
-          const roseMask = cornerDist < 0.175
-            ? Math.cos((cornerDist / 0.175) * Math.PI / 2) : 0;
-
-          // 内部小糖珠/星星也稍微凸起
-          const pearlMask = edgeDist > 0.055 && edgeDist < 0.145 && lum > 0.78 ? 0.22 : 0;
-
-          // 用明暗增强奶油褶子起伏
-          const detail = (lum - 0.62) * 2.2;
-
-          let h = 0;
-          h += borderMask * (arch * 1.25 + detail * 0.75);
-          h += roseMask * (1.05 + detail * 0.55);
-          h += pearlMask;
-
-          heightArr[y * N + x] = Math.max(0, h);
-
-          // 粗糙度：奶油/玫瑰/糖珠较光滑反光，内部奶油地板哑光
-          const isGlossy = borderMask > 0.15 || roseMask > 0.15 || pearlMask > 0.1;
-          roughArr[y * N + x] = isGlossy ? 70 : 225;
+    (function createCreamDotsTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff5e4';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = '#ffe7f1';
+      const step = 64;
+      for (let y = 0; y < 512; y += step) {
+        for (let x = 0; x < 512; x += step) {
+          const ox = (Math.floor(y / step) % 2) * (step / 2);
+          ctx.beginPath();
+          ctx.arc(x + ox, y, 11, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(10, 10);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-      // 生成法线贴图
-      const normalData = new Uint8Array(N * N * 4);
-      for (let y = 0; y < N; y++) {
-        for (let x = 0; x < N; x++) {
-          const xm = Math.max(0, x - 1), xp = Math.min(N - 1, x + 1);
-          const ym = Math.max(0, y - 1), yp = Math.min(N - 1, y + 1);
-          const hL = heightArr[y * N + xm];
-          const hR = heightArr[y * N + xp];
-          const hU = heightArr[ym * N + x];
-          const hD = heightArr[yp * N + x];
-
-          const dx = (hR - hL) * 4.2;
-          const dy = (hD - hU) * 4.2;
-          let nx = -dx, ny = -dy, nz = 1.0;
-          const len = Math.hypot(nx, ny, nz) || 1;
-          nx /= len; ny /= len; nz /= len;
-
-          const i = (y * N + x) * 4;
-          normalData[i]     = (nx * 0.5 + 0.5) * 255;
-          normalData[i + 1] = (ny * 0.5 + 0.5) * 255;
-          normalData[i + 2] = (nz * 0.5 + 0.5) * 255;
-          normalData[i + 3] = 255;
-        }
-      }
-
-      const normalTex = new THREE.DataTexture(normalData, N, N, THREE.RGBAFormat);
-      normalTex.wrapS = normalTex.wrapT = THREE.ClampToEdgeWrapping;
-      normalTex.needsUpdate = true;
-
-      // 粗糙度贴图（Three.js 读取绿色通道）
-      const roughData = new Uint8Array(N * N * 4);
-      for (let i = 0; i < N * N; i++) {
-        const val = roughArr[i];
-        roughData[i * 4] = val;
-        roughData[i * 4 + 1] = val;
-        roughData[i * 4 + 2] = val;
-        roughData[i * 4 + 3] = 255;
-      }
-      const roughTex = new THREE.DataTexture(roughData, N, N, THREE.RGBAFormat);
-      roughTex.wrapS = roughTex.wrapT = THREE.ClampToEdgeWrapping;
-      roughTex.needsUpdate = true;
-
-      // 创建高细分浮雕网格
-      const segs = 180;
-      const geo = new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE, segs, segs);
-      geo.rotateX(-Math.PI / 2);
-
-      const pos = geo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const px = pos.getX(i);
-        const pz = pos.getZ(i);
-        const u = Math.max(0, Math.min(1, (px + GROUND_SIZE / 2) / GROUND_SIZE));
-        // 图像顶部对应 -z 方向
-        const v = Math.max(0, Math.min(1, (pz + GROUND_SIZE / 2) / GROUND_SIZE));
-
-        const ix = Math.min(N - 1, Math.round(u * (N - 1)));
-        const iy = Math.min(N - 1, Math.round((1 - v) * (N - 1)));
-
-        const h = heightArr[iy * N + ix];
-        // 奶油区域真实凸起高度
-        pos.setY(i, h * 1.55);
-      }
-      geo.computeVertexNormals();
-
-      return { geo, normalTex, roughTex };
-    }
-
-    // 直接把奶油图平铺在地面上（图里的立体感是画好的，不再做位移）
-    const texLoader = new THREE.TextureLoader();
-    texLoader.load(
-      './map.png?v=9',
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-
-        const mat = new THREE.MeshStandardMaterial({
-          map: tex,
-          emissive: 0xffffff,
-          emissiveMap: tex,
-          emissiveIntensity: 0.6,   // 提亮，避免奶油被照灰
-          roughness: 1.0,
-          metalness: 0.0
-        });
-        const mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), mat);
-        mapMesh.rotation.x = -Math.PI / 2;
-        mapMesh.position.y = 0.01;
-        mapMesh.receiveShadow = true;
-        scene.add(mapMesh);
-      },
-      undefined,
-      () => { console.warn('map.png 加载失败'); }
-    );
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88 });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.012;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    })();
 
     // ==========================================
-    // 真3D奶油挤花边框（像建筑物一样立在地上）
+    // 3D 奶油围栏
     // ==========================================
     let creamSouth = null;
     (function buildCreamBorder() {
-      const BAND = 22.4;            // 边框中心线离中心的距离
-      const H = 3.0, R = 2.9;       // 挤花高度 / 底部半径
+      const BAND = BORDER_BAND;
+      const H = 3.4, R = 3.2;
 
-      // 挤花形状：底圆润、向上收尖，再加螺旋棱纹
       const prof = [];
       const STEPS = 36;
       for (let i = 0; i <= STEPS; i++) {
@@ -406,71 +255,72 @@
         const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
         const t = y / H;
         const r = Math.hypot(x, z);
-        const th = Math.atan2(z, x) + 1.3 * t;                   // 整体扭转
-        const k = 1 + 0.09 * Math.sin(8 * th - 9 * t) * Math.min(1, r / 0.3); // 棱纹
+        const th = Math.atan2(z, x) + 1.3 * t;
+        const k = 1 + 0.09 * Math.sin(8 * th - 9 * t) * Math.min(1, r / 0.3);
         pp.setXYZ(i, r * k * Math.cos(th), y, r * k * Math.sin(th));
       }
       rosetteGeo.computeVertexNormals();
 
       const creamMat = new THREE.MeshStandardMaterial({
-        color: 0xfff3d6, roughness: 0.3, metalness: 0.0,
-        emissive: 0xffe9c4, emissiveIntensity: 0.25
+        color: 0xfff5de, roughness: 0.28,
+        emissive: 0xffe9c4, emissiveIntensity: 0.22
       });
       const pinkMat = new THREE.MeshStandardMaterial({
-        color: 0xff9db8, roughness: 0.3, metalness: 0.0,
+        color: 0xff9db8, roughness: 0.3,
         emissive: 0xff7a9a, emissiveIntensity: 0.12
       });
       const leafMat = new THREE.MeshStandardMaterial({
-        color: 0xa8dcae, roughness: 0.5, emissive: 0x7fc08a, emissiveIntensity: 0.1
+        color: 0xa8dcae, roughness: 0.5,
+        emissive: 0x7fc08a, emissiveIntensity: 0.1
       });
 
       const group = new THREE.Group();
-      group.scale.setScalar(MAP_SCALE);   // 奶油边框跟着地图一起放大
-      const southGroup = new THREE.Group();   // 离镜头最近的一边，低镜头时会隐藏
+      const southGroup = new THREE.Group();
       group.add(southGroup);
       creamSouth = southGroup;
 
-      // 四边的奶油底座（圆润长条）
       const len = BAND * 2;
       const sides = [
         { axis: 'x', x: 0, z: -BAND }, { axis: 'x', x: 0, z: BAND },
         { axis: 'z', x: -BAND, z: 0 }, { axis: 'z', x: BAND, z: 0 }
       ];
       sides.forEach(sd => {
-        const g = new THREE.CapsuleGeometry(2.3, len, 6, 20);
+        const g = new THREE.CapsuleGeometry(2.6, len, 6, 20);
         if (sd.axis === 'x') g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2);
-        g.scale(1, 0.5, 1);                    // 压扁，只保留低矮的一条
+        g.scale(1, 0.5, 1);
         const m = new THREE.Mesh(g, creamMat);
-        m.position.set(sd.x, 0.7, sd.z);
+        m.position.set(sd.x, 0.8, sd.z);
         m.castShadow = true; m.receiveShadow = true;
         (sd.z > 0 ? southGroup : group).add(m);
       });
 
-      // 沿四边排列的奶油花
       function addRosette(x, z, scale, mat) {
         const m = new THREE.Mesh(rosetteGeo, mat);
-        m.position.set(x, 1.2, z);
+        m.position.set(x, 1.4, z);
         m.scale.setScalar(scale);
         m.castShadow = true; m.receiveShadow = true;
         (z > BAND - 1 ? southGroup : group).add(m);
         return m;
       }
-      for (let p = -18; p <= 18.01; p += 4.5) {
-        addRosette(p, -BAND, 1, creamMat);
-        addRosette(p, BAND, 1, creamMat);
-        addRosette(-BAND, p, 1, creamMat);
-        addRosette(BAND, p, 1, creamMat);
+
+      const start = -BAND + 4;
+      const end = BAND - 4;
+      const step = 6.2;
+      for (let p = start; p <= end + 0.01; p += step) {
+        addRosette(p, -BAND, 1.1, creamMat);
+        addRosette(p, BAND, 1.1, creamMat);
+        addRosette(-BAND, p, 1.1, creamMat);
+        addRosette(BAND, p, 1.1, creamMat);
       }
 
-      // 四角：粉色大玫瑰 + 绿叶
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
         const cx = sx * BAND, cz = sz * BAND;
-        addRosette(cx, cz, 1.3, pinkMat);
+        addRosette(cx, cz, 1.45, pinkMat);
         for (let i = 0; i < 3; i++) {
           const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), leafMat);
-          leaf.scale.set(1.5, 0.18, 0.75);
-          const a = Math.atan2(-sz, -sx) + (i - 1) * 0.9;   // 朝向场内
-          leaf.position.set(cx + Math.cos(a) * 3.6, 1.3, cz + Math.sin(a) * 3.6);
+          leaf.scale.set(1.8, 0.2, 0.9);
+          const a = Math.atan2(-sz, -sx) + (i - 1) * 0.9;
+          leaf.position.set(cx + Math.cos(a) * 4.2, 1.5, cz + Math.sin(a) * 4.2);
           leaf.rotation.y = -a;
           leaf.castShadow = true;
           (sz > 0 ? southGroup : group).add(leaf);
@@ -516,20 +366,15 @@
     let timeLeft = TOTAL_TIME;
     let score = 0;
     let running = true;
-    let counts = {};
     let items = [];
-    const maxSpeed = 10;
+    const maxSpeed = 12;
 
     const camCenter = new THREE.Vector3(0, 0, 0);
 
-    // ==========================================
-    // 相机：固定斜俯视角，升级只拉远（PRD 第 6 节）
-    // 想调：CAM_BASE 起始高度 / CAM_PER_R 每增加 1 黑洞半径升高多少 / CAM_BACK_K 后退比例（越大越平）
-    // ==========================================
-    const CAM_BASE = 8;
+    const CAM_BASE = 8.5;
     const CAM_PER_R = 5;
-    const CAM_BACK_K = 0.7;   // 后退 = 高度 × 0.7 → 俯角约 55°
-    const CAM_PORTRAIT_K = 1.3; // 竖屏整体再拉远
+    const CAM_BACK_K = 0.7;
+    const CAM_PORTRAIT_K = 1.3;
 
     function camParams() {
       const k = window.innerHeight > window.innerWidth ? CAM_PORTRAIT_K : 1.0;
@@ -542,7 +387,6 @@
     // ==========================================
     const candyColors = [0xff8fb8, 0xffc04d, 0xff6b9d, 0xffd6ec, 0xb39bff, 0x8ce4ff];
 
-    // 新甜点模型（占地半径见 NATIVE_R，会自动缩放到配置里的 radius）
     function buildExtra(type, g, mat, color) {
       const glass = (c, o) => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: o, roughness: 0.1, emissive: c, emissiveIntensity: 0.1 });
       const part = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
@@ -552,9 +396,13 @@
       const tier = (r, y, h, c, beads) => {
         part(cyl(r, r, h, 28), mat(c), 0, y + h / 2, 0);
         part(cyl(r * 1.01, r * 1.01, 0.07, 28), mat(0xfff8f2), 0, y + h, 0);
-        for (let i = 0; i < beads; i++) { const a = i / beads * Math.PI * 2; part(sph(r * 0.09), mat(0xff9db8), Math.cos(a) * r * 0.88, y + h + 0.06, Math.sin(a) * r * 0.88); }
+        for (let i = 0; i < beads; i++) {
+          const a = i / beads * Math.PI * 2;
+          part(sph(r * 0.09), mat(0xff9db8), Math.cos(a) * r * 0.88, y + h + 0.06, Math.sin(a) * r * 0.88);
+        }
       };
       const H = Math.PI / 2;
+
       if (type === 'cracker') {
         part(box(0.8, 0.06, 0.8), mat(0xf0d29a), 0, 0.03, 0);
         for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) part(cyl(0.03, 0.03, 0.02, 8), mat(0xc99a55), (i - 1) * 0.22, 0.065, (j - 1) * 0.22);
@@ -631,7 +479,6 @@
         candy.rotation.x = Math.PI / 2; candy.position.y = 0.82;
         g.add(stick, candy);
       } else if (type === 'gummy') {
-        // 果冻小熊：半透明、带光泽、有脸
         const jelly = new THREE.MeshPhysicalMaterial({
           color: 0xffa63d, roughness: 0.12, metalness: 0,
           clearcoat: 1.0, clearcoatRoughness: 0.08,
@@ -649,20 +496,20 @@
           const o = new THREE.Mesh(SG, m);
           o.scale.set(sx, sy, sz); o.position.set(x, y, z); g.add(o); return o;
         };
-        ell(jelly, 0.44, 0.50, 0.40, 0, 0.50, 0);            // 身体
-        ell(jellyLight, 0.30, 0.34, 0.20, 0, 0.46, 0.26);    // 肚子
-        ell(jelly, 0.46, 0.40, 0.40, 0, 1.12, 0);            // 头
+        ell(jelly, 0.44, 0.50, 0.40, 0, 0.50, 0);
+        ell(jellyLight, 0.30, 0.34, 0.20, 0, 0.46, 0.26);
+        ell(jelly, 0.46, 0.40, 0.40, 0, 1.12, 0);
         [-1, 1].forEach(sx => {
-          ell(jelly, 0.15, 0.15, 0.08, sx * 0.34, 1.45, 0);        // 耳朵
-          ell(jellyLight, 0.09, 0.09, 0.05, sx * 0.34, 1.45, 0.05); // 耳朵里面
-          ell(jellyPink, 0.14, 0.19, 0.14, sx * 0.47, 0.62, 0.20);  // 手
-          ell(jellyPink, 0.17, 0.14, 0.20, sx * 0.25, 0.14, 0.30);  // 脚
-          ell(dark, 0.06, 0.07, 0.05, sx * 0.17, 1.18, 0.36);       // 眼睛
-          ell(white, 0.02, 0.02, 0.02, sx * 0.17 + 0.02, 1.21, 0.405); // 眼睛高光
-          ell(cheekMat, 0.07, 0.05, 0.02, sx * 0.30, 1.05, 0.34);   // 腮红
+          ell(jelly, 0.15, 0.15, 0.08, sx * 0.34, 1.45, 0);
+          ell(jellyLight, 0.09, 0.09, 0.05, sx * 0.34, 1.45, 0.05);
+          ell(jellyPink, 0.14, 0.19, 0.14, sx * 0.47, 0.62, 0.20);
+          ell(jellyPink, 0.17, 0.14, 0.20, sx * 0.25, 0.14, 0.30);
+          ell(dark, 0.06, 0.07, 0.05, sx * 0.17, 1.18, 0.36);
+          ell(white, 0.02, 0.02, 0.02, sx * 0.17 + 0.02, 1.21, 0.405);
+          ell(cheekMat, 0.07, 0.05, 0.02, sx * 0.30, 1.05, 0.34);
         });
-        ell(cream, 0.20, 0.15, 0.12, 0, 1.05, 0.34);          // 嘴巴周围奶白
-        ell(dark, 0.05, 0.04, 0.04, 0, 1.10, 0.45);           // 鼻子
+        ell(cream, 0.20, 0.15, 0.12, 0, 1.05, 0.34);
+        ell(dark, 0.05, 0.04, 0.04, 0, 1.10, 0.45);
         const smile = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI), dark);
         smile.rotation.z = Math.PI; smile.position.set(0, 1.01, 0.455); g.add(smile);
       } else if (type === 'donut') {
@@ -678,8 +525,13 @@
       } else {
         buildExtra(type, g, mat, color);
       }
-      // 按 radius 自动缩放：模型原始占地半径 → 配置里的 radius
-      const NATIVE_R = { candy: 0.55, lolli: 0.40, gummy: 0.60, donut: 0.61, cupcake: 0.42, cracker: 0.57, macaron: 0.45, cookie: 0.5, choc: 0.54, popsicle: 0.65, mbag: 0.55, cup: 0.47, slice: 0.7, bottle: 1.0, pudding: 0.75, cake: 1.0, cake3: 1.0 };
+
+      const NATIVE_R = {
+        candy: 0.55, lolli: 0.40, gummy: 0.60, donut: 0.61, cupcake: 0.42,
+        cracker: 0.57, macaron: 0.45, cookie: 0.5, choc: 0.54, popsicle: 0.65,
+        mbag: 0.55, cup: 0.47, slice: 0.7, bottle: 1.0, pudding: 0.75,
+        cake: 1.0, cake3: 1.0
+      };
       const cfgR = TARGET_CONFIG.find(c => c.key === type).radius;
       g.scale.setScalar(cfgR / NATIVE_R[type]);
       g.traverse(obj => { if (obj.isMesh) obj.castShadow = true; });
@@ -702,24 +554,43 @@
     }
 
     // ==========================================
-    // 生成糖果（只在内部平坦区）
+    // 生成糖果（防重叠）
     // ==========================================
     function spawnItems() {
       items.forEach(it => scene.remove(it.mesh));
       items = [];
-      const spawnHalf = PLAY_HALF - 1.3;
+      const spawnHalf = PLAY_HALF - 2.5;
+      const placed = [];
 
       TARGET_CONFIG.forEach(cfg => {
-        for (let i = 0; i < Math.round(cfg.spawn * MAP_SCALE); i++) {
+        for (let i = 0; i < cfg.spawn; i++) {
           const color = candyColors[Math.floor(Math.random() * candyColors.length)];
           const mesh = createCandy(cfg.key, color);
 
-          let x, z, tries = 0;
-          do {
+          let x = 0, z = 0, ok = false;
+          const minDistFromCenter = cfg.radius > 1.4 ? 9 : 5.5;
+
+          for (let tries = 0; tries < 60; tries++) {
             x = (Math.random() - 0.5) * spawnHalf * 2;
             z = (Math.random() - 0.5) * spawnHalf * 2;
-            tries++;
-          } while (Math.hypot(x, z) < 5 && tries < 20);
+
+            if (Math.hypot(x, z) < minDistFromCenter) continue;
+
+            let overlap = false;
+            for (let j = 0; j < placed.length; j++) {
+              const p = placed[j];
+              const need = cfg.radius + p.r + 0.35;
+              if (Math.hypot(x - p.x, z - p.z) < need) {
+                overlap = true;
+                break;
+              }
+            }
+            if (!overlap) { ok = true; break; }
+          }
+
+          if (!ok) continue;
+
+          placed.push({ x, z, r: cfg.radius });
 
           mesh.position.set(x, 0.02, z);
           mesh.rotation.y = Math.random() * Math.PI * 2;
@@ -729,10 +600,12 @@
             mesh,
             type: cfg.key,
             radius: cfg.radius,
-            minLevel: cfg.minLevel,
             score: cfg.score,
             state: 'idle',
-            velY: 0
+            velY: 0,
+            tiltAxis: new THREE.Vector3(1, 0, 0),
+            tiltAngle: 0,
+            angVel: new THREE.Vector3(0, 0, 0)
           });
         }
       });
@@ -813,7 +686,7 @@
       const screen = document.getElementById('result-screen');
       const title = document.getElementById('result-title');
       const desc = document.getElementById('result-desc');
-      const totalEaten = Object.values(counts).reduce((a, b) => a + b, 0);
+      const totalEaten = items.filter(it => it.state === 'eaten').length;
 
       if (win) {
         title.innerText = '🎉 肚子饱饱！';
@@ -841,9 +714,6 @@
       score = 0;
       running = true;
 
-      counts = {};
-      TARGET_CONFIG.forEach(cfg => counts[cfg.key] = 0);
-
       hole.scale.set(holeRadius, 1, holeRadius);
       updateScoreAndLevelUI();
       updateTimerUI();
@@ -862,9 +732,10 @@
     };
 
     // ==========================================
-    // 主循环
+    // 主循环（重量/重力失衡跌落）
     // ==========================================
     const clock = new THREE.Clock();
+    const tmpQuat = new THREE.Quaternion();
 
     function animate() {
       requestAnimationFrame(animate);
@@ -882,7 +753,6 @@
         hole.position.x += inputX * maxSpeed * dt;
         hole.position.z += inputZ * maxSpeed * dt;
 
-        // 限制在奶油凸起围栏内部平坦区
         const limit = PLAY_HALF - holeRadius;
         hole.position.x = Math.max(-limit, Math.min(limit, hole.position.x));
         hole.position.z = Math.max(-limit, Math.min(limit, hole.position.z));
@@ -905,39 +775,64 @@
           if (item.state === 'eaten') return;
 
           if (item.state === 'idle') {
-            if (holeSizeLevel < item.minLevel) return;
-
             const dx = hole.position.x - item.mesh.position.x;
             const dz = hole.position.z - item.mesh.position.z;
             const dist = Math.hypot(dx, dz);
 
-            if (holeRadius > item.radius * 1.05 && dist < holeRadius - item.radius * 0.2) {
+            // 只有黑洞足够大、物品中心进入洞口范围，重心失去支撑才掉
+            if (holeRadius > item.radius * 1.05 && dist < holeRadius - item.radius * 0.15) {
               item.state = 'falling';
+              item.velY = 0;
+
+              const nx = dx / (dist || 1);
+              const nz = dz / (dist || 1);
+              item.tiltAxis.set(nz, 0, -nx).normalize();
+
+              // 根据物品大小决定重量：越大越重，下坠和翻转更有分量
+              item.weight = Math.max(0.6, item.radius);
+              item.tiltAngle = 0;
+              item.flipSpeed = (0.6 + item.radius * 0.9);
             }
           } else if (item.state === 'falling') {
-            item.mesh.position.x = THREE.MathUtils.lerp(item.mesh.position.x, hole.position.x, 8 * dt);
-            item.mesh.position.z = THREE.MathUtils.lerp(item.mesh.position.z, hole.position.z, 8 * dt);
-            item.velY += 28 * dt;
-            item.mesh.position.y -= item.velY * dt;
-            item.mesh.rotation.x += 4 * dt;
-            item.mesh.rotation.z += 2 * dt;
+            // 重心滑向洞口
+            const pull = Math.min(1, dt * (6 + item.weight * 1.5));
+            item.mesh.position.x = THREE.MathUtils.lerp(item.mesh.position.x, hole.position.x, pull);
+            item.mesh.position.z = THREE.MathUtils.lerp(item.mesh.position.z, hole.position.z, pull);
 
-            if (item.mesh.position.y < -4) {
+            const curDist = Math.hypot(
+              hole.position.x - item.mesh.position.x,
+              hole.position.z - item.mesh.position.z
+            );
+            const normDist = Math.min(1, curDist / Math.max(0.1, holeRadius));
+
+            // 越靠近中心越竖直，同时像被重力压得翻下去
+            const targetTilt = (1 - normDist) * (Math.PI * 0.48);
+            item.tiltAngle = THREE.MathUtils.lerp(item.tiltAngle, targetTilt, (6 + item.weight * 2) * dt);
+
+            tmpQuat.setFromAxisAngle(item.tiltAxis, item.tiltAngle);
+            item.mesh.quaternion.copy(tmpQuat);
+
+            // 重力加速度：重量越大，下落加速越快
+            const gravity = 22 + item.weight * 6;
+            item.velY += gravity * dt;
+            item.mesh.position.y -= item.velY * dt;
+
+            // 重心越过洞口后轻微翻滚
+            item.mesh.rotateOnAxis(item.tiltAxis, dt * item.flipSpeed);
+
+            if (item.mesh.position.y < -4.5) {
               item.state = 'eaten';
               scene.remove(item.mesh);
               score += item.score;
-              counts[item.type] = (counts[item.type] || 0) + 1;
               checkLevelUp();
               updateScoreAndLevelUI();
-
             }
           }
         });
 
-        // 相机跟随，限制不飞出奶油围栏太多
+        // 相机跟随
         const cp = camParams();
-
-        const camMargin = 5.5;
+        const camMargin = 6.5;
         const targetCamX = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.x));
         const targetCamZ = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.z));
 
@@ -950,8 +845,9 @@
         );
         camera.lookAt(camCenter.x, cp.lookY, camCenter.z - cp.ahead);
 
-        // 低镜头靠近南边奶油围栏时，把挡在镜头前的那一排隐藏，避免穿进奶油里
-        if (creamSouth) creamSouth.visible = !(camera.position.z > PLAY_HALF - 0.9 && camera.position.y < 6.5);
+        if (creamSouth) {
+          creamSouth.visible = !(camera.position.z > PLAY_HALF - 0.9 && camera.position.y < 7.5);
+        }
       }
 
       renderer.render(scene, camera);
