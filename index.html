@@ -790,7 +790,10 @@
             const dist = Math.hypot(dx, dz);
 
             // 只有黑洞明显比物品大，且物品重心进入黑洞范围内才开始下坠
-            if (holeRadius > item.radius * 1.1 && dist < holeRadius - item.radius * 0.25) {
+            const slimTypes = ['popsicle', 'choc', 'lolli', 'cracker', 'bottle'];
+const needHoleR = slimTypes.includes(item.type) ? item.radius * 0.72 : item.radius * 1.05;
+if (holeRadius > needHoleR && dist < holeRadius - needHoleR * 0.2) {
+
               item.state = 'falling';
               item.velY = 0;
               item.startQuat = item.mesh.quaternion.clone();
