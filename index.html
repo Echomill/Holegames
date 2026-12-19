@@ -730,12 +730,12 @@
     window.restartGame = function () {
       resetGame();
     };
-       // 开启局部裁剪（确保物品掉进洞里时下半身被完美遮挡）
+        // 开启局部裁剪（确保物品掉进洞里时下半身被完美遮挡）
     renderer.localClippingEnabled = true;
     const holeClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.015);
 
     // ==========================================
-    // 主循环（防抖平滑滑动 + 真实裁剪遮挡 + 重力失衡跌落）
+    // 主循环（顺滑无阻挡穿梭 + 真实裁剪遮挡 + 重力失衡跌落）
     // ==========================================
     const clock = new THREE.Clock();
     const tmpQuat = new THREE.Quaternion();
@@ -754,12 +754,13 @@
           endGame(holeSizeLevel >= MAX_LEVEL);
         }
 
-        // 1. 计算黑洞目标位置（先算预期位置，避免直接改坐标引起镜头抖动）
+        // 1. 黑洞丝滑移动（不卡顿、不推物体，直接从大物体底下穿过）
+        hole.position.x += inputX * maxSpeed * dt;
+        hole.position.z += inputZ * maxSpeed * dt;
+
         const limit = PLAY_HALF - holeRadius;
-        let nextX = hole.position.x + inputX * maxSpeed * dt;
-        let nextZ = hole.position.z + inputZ * maxSpeed * dt;
-        nextX = Math.max(-limit, Math.min(limit, nextX));
-        nextZ = Math.max(-limit, Math.min(limit, nextZ));
+        hole.position.x = Math.max(-limit, Math.min(limit, hole.position.x));
+        hole.position.z = Math.max(-limit, Math.min(limit, hole.position.z));
 
         // 2. 平滑升级半径 + 吞咽Q弹回弹
         holeRadius = THREE.MathUtils.lerp(holeRadius, targetRadius, 5 * dt);
@@ -779,75 +780,36 @@
         progressRing.material.opacity = 0.18 + progress * 0.82;
         progressRing.material.color.setHSL(0.13, 1, 0.45 + progress * 0.4);
 
-        // 3. 物品物理判定（可吞噬 vs 吃不下平滑滑动）
+        // 3. 物品吞噬判定（吃不下的大物体稳稳留在原地，吃得下的掉入洞中）
         items.forEach(item => {
           if (item.state === 'eaten') return;
 
           if (item.state === 'idle') {
-            // 晃动回弹恢复
-            if (item.wobble) {
-              item.wobble *= Math.pow(0.05, dt);
-              item.mesh.rotation.z = Math.sin(clock.elapsedTime * 30) * item.wobble;
-              if (item.wobble < 0.005) {
-                item.wobble = 0;
-                item.mesh.rotation.z = 0;
-              }
-            }
-
-            const dx = nextX - item.mesh.position.x;
-            const dz = nextZ - item.mesh.position.z;
+            const dx = hole.position.x - item.mesh.position.x;
+            const dz = hole.position.z - item.mesh.position.z;
             const dist = Math.hypot(dx, dz);
-            const canEat = holeRadius > item.radius * 1.12;
 
-            if (canEat) {
-              // 物体中心进入黑洞内部才失去支撑开始下坠
-              if (dist < holeRadius - item.radius * 0.25) {
-                item.state = 'falling';
-                item.velY = 0;
-                item.startQuat = item.mesh.quaternion.clone();
+            // 只有黑洞明显比物品大，且物品重心进入黑洞范围内才开始下坠
+            if (holeRadius > item.radius * 1.1 && dist < holeRadius - item.radius * 0.25) {
+              item.state = 'falling';
+              item.velY = 0;
+              item.startQuat = item.mesh.quaternion.clone();
 
-                const nx = dx / (dist || 1);
-                const nz = dz / (dist || 1);
-                item.tiltAxis.set(nz, 0, -nx).normalize();
+              const nx = dx / (dist || 1);
+              const nz = dz / (dist || 1);
+              item.tiltAxis.set(nz, 0, -nx).normalize();
 
-                item.weight = Math.max(0.6, item.radius);
-                item.tiltAngle = 0;
-                item.flipSpeed = (1.2 + item.radius * 1.1);
+              item.weight = Math.max(0.6, item.radius);
+              item.tiltAngle = 0;
+              item.flipSpeed = (1.2 + item.radius * 1.1);
 
-                // 开启洞口水平面裁剪：低于地面的部分自动消失
-                item.mesh.traverse(obj => {
-                  if (obj.isMesh && obj.material) {
-                    obj.material = obj.material.clone();
-                    obj.material.clippingPlanes = [holeClipPlane];
-                  }
-                });
-              }
-            } else {
-              // 【防抖柔性阻挡】：只施加柔和推力让黑洞顺着边缘滑开，绝不硬弹
-              const minSep = holeRadius + item.radius * 0.78;
-              if (dist < minSep && dist > 0.0001) {
-                const overlap = minSep - dist;
-                const nx = dx / dist;
-                const nz = dz / dist;
-
-                if (item.radius > holeRadius * 1.45) {
-                  // 巨型物体（大蛋糕/大布丁）：柔和阻挡黑洞，让黑洞顺着边缘滑走
-                  nextX += nx * overlap * 0.45;
-                  nextZ += nz * overlap * 0.45;
-                  item.wobble = 0.03;
-                } else {
-                  // 中等物体（大杯饮料/小熊）：轻轻推开物体，黑洞略微减速滑过
-                  nextX += nx * overlap * 0.25;
-                  nextZ += nz * overlap * 0.25;
-                  item.mesh.position.x -= nx * overlap * 0.35;
-                  item.mesh.position.z -= nz * overlap * 0.35;
-                  item.wobble = 0.06;
-
-                  const itemLimit = PLAY_HALF - item.radius;
-                  item.mesh.position.x = Math.max(-itemLimit, Math.min(itemLimit, item.mesh.position.x));
-                  item.mesh.position.z = Math.max(-itemLimit, Math.min(itemLimit, item.mesh.position.z));
+              // 开启洞口水平面裁剪：低于地面的部分自动消失，不再穿地板穿帮！
+              item.mesh.traverse(obj => {
+                if (obj.isMesh && obj.material) {
+                  obj.material = obj.material.clone();
+                  obj.material.clippingPlanes = [holeClipPlane];
                 }
-              }
+              });
             }
           } else if (item.state === 'falling') {
             // 向黑洞中心收缩拉扯
@@ -889,14 +851,7 @@
           }
         });
 
-        // 4. 最终边界钳制 + 平滑插值更新黑洞坐标（彻底消除任何微颤）
-        nextX = Math.max(-limit, Math.min(limit, nextX));
-        nextZ = Math.max(-limit, Math.min(limit, nextZ));
-        const smoothMove = Math.min(1, 22 * dt);
-        hole.position.x = THREE.MathUtils.lerp(hole.position.x, nextX, smoothMove);
-        hole.position.z = THREE.MathUtils.lerp(hole.position.z, nextZ, smoothMove);
-
-        // 5. 相机稳定跟随
+        // 4. 相机稳定跟随
         const cp = camParams();
         const camMargin = 6.5;
         const targetCamX = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.x));
