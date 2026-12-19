@@ -113,17 +113,20 @@
     const TOTAL_TIME = 207;
     const GROUND_SIZE = 52;          // 整张蛋糕地图宽
     const PLAY_HALF = 18.4;          // 内部平坦活动区半宽（外面一圈是凸起奶油）
-    const MAX_LEVEL = 6;
+    const MAX_LEVEL = 8;
 
-    const LEVEL_THRESHOLDS = [0, 50, 100, 200, 400, 600];
-    const LEVEL_RADIUS = [0.80, 1.10, 1.40, 1.75, 2.10, 2.50];
+    const LEVEL_THRESHOLDS = [0, 50, 120, 240, 420, 840, 1500, 2000];
+    const LEVEL_RADIUS = [0.80, 1.10, 1.40, 1.75, 2.10, 2.50, 2.75, 3.00];
 
+    // radius = 糖果在地上占的半径，模型会自动缩放到这个大小。
+    // 规则：比上一级黑洞大（会卡着吃不下），比本级黑洞小（刚好吃得下）
+    // 黑洞半径 LEVEL_RADIUS = 0.80 / 1.10 / 1.40 / 1.75 / 2.10 / 2.50 / 2.75 / 3.00
     const TARGET_CONFIG = [
-      { key: 'candy',   icon: '🍬', name: '小糖果',   need: 60, minLevel: 1, radius: 0.34, score: 2,  spawn: 95 },
-      { key: 'lolli',   icon: '🍭', name: '棒棒糖',   need: 35, minLevel: 1, radius: 0.46, score: 5,  spawn: 65 },
-      { key: 'gummy',   icon: '🧸', name: '小熊软糖', need: 45, minLevel: 2, radius: 0.60, score: 8,  spawn: 60 },
-      { key: 'donut',   icon: '🍩', name: '甜甜圈',   need: 25, minLevel: 3, radius: 0.74, score: 12, spawn: 42 },
-      { key: 'cupcake', icon: '🧁', name: '纸杯蛋糕', need: 15, minLevel: 4, radius: 0.88, score: 20, spawn: 28 }
+      { key: 'candy',   icon: '🍬', name: '小糖果',   need: 60, minLevel: 1, radius: 0.45, score: 2,  spawn: 95 },
+      { key: 'lolli',   icon: '🍭', name: '棒棒糖',   need: 35, minLevel: 1, radius: 0.55, score: 5,  spawn: 65 },
+      { key: 'gummy',   icon: '🧸', name: '小熊软糖', need: 45, minLevel: 2, radius: 0.92, score: 8,  spawn: 60 },
+      { key: 'donut',   icon: '🍩', name: '甜甜圈',   need: 25, minLevel: 3, radius: 1.20, score: 12, spawn: 42 },
+      { key: 'cupcake', icon: '🧁', name: '纸杯蛋糕', need: 15, minLevel: 4, radius: 1.50, score: 20, spawn: 28 }
     ];
 
     // ==========================================
@@ -372,6 +375,7 @@
     // ==========================================
     // 真3D奶油挤花边框（像建筑物一样立在地上）
     // ==========================================
+    let creamSouth = null;
     (function buildCreamBorder() {
       const BAND = 22.4;            // 边框中心线离中心的距离
       const H = 3.0, R = 2.9;       // 挤花高度 / 底部半径
@@ -409,6 +413,9 @@
       });
 
       const group = new THREE.Group();
+      const southGroup = new THREE.Group();   // 离镜头最近的一边，低镜头时会隐藏
+      group.add(southGroup);
+      creamSouth = southGroup;
 
       // 四边的奶油底座（圆润长条）
       const len = BAND * 2;
@@ -423,7 +430,7 @@
         const m = new THREE.Mesh(g, creamMat);
         m.position.set(sd.x, 0.7, sd.z);
         m.castShadow = true; m.receiveShadow = true;
-        group.add(m);
+        (sd.z > 0 ? southGroup : group).add(m);
       });
 
       // 沿四边排列的奶油花
@@ -432,7 +439,7 @@
         m.position.set(x, 1.2, z);
         m.scale.setScalar(scale);
         m.castShadow = true; m.receiveShadow = true;
-        group.add(m);
+        (z > BAND - 1 ? southGroup : group).add(m);
         return m;
       }
       for (let p = -18; p <= 18.01; p += 4.5) {
@@ -453,7 +460,7 @@
           leaf.position.set(cx + Math.cos(a) * 3.6, 1.3, cz + Math.sin(a) * 3.6);
           leaf.rotation.y = -a;
           leaf.castShadow = true;
-          group.add(leaf);
+          (sz > 0 ? southGroup : group).add(leaf);
         }
       });
 
@@ -503,6 +510,21 @@
     const camCenter = new THREE.Vector3(0, 0, 0);
 
     // ==========================================
+    // 相机：固定斜俯视角，升级只拉远（PRD 第 6 节）
+    // 想调：CAM_BASE 起始高度 / CAM_PER_R 每增加 1 黑洞半径升高多少 / CAM_BACK_K 后退比例（越大越平）
+    // ==========================================
+    const CAM_BASE = 8;
+    const CAM_PER_R = 5;
+    const CAM_BACK_K = 0.7;   // 后退 = 高度 × 0.7 → 俯角约 55°
+    const CAM_PORTRAIT_K = 1.3; // 竖屏整体再拉远
+
+    function camParams() {
+      const k = window.innerHeight > window.innerWidth ? CAM_PORTRAIT_K : 1.0;
+      const h = (CAM_BASE + CAM_PER_R * holeRadius) * k;
+      return { h, back: h * CAM_BACK_K, ahead: 0, lookY: 0 };
+    }
+
+    // ==========================================
     // 糖果建模
     // ==========================================
     const candyColors = [0xff8fb8, 0xffc04d, 0xff6b9d, 0xffd6ec, 0xb39bff, 0x8ce4ff];
@@ -527,14 +549,40 @@
         candy.rotation.x = Math.PI / 2; candy.position.y = 0.82;
         g.add(stick, candy);
       } else if (type === 'gummy') {
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), mat(0xffb84d));
-        body.position.y = 0.4;
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 12), mat(0xffcc70));
-        head.position.y = 0.9;
-        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), mat(0xffb84d));
-        earL.position.set(-0.2, 1.1, 0);
-        const earR = earL.clone(); earR.position.x = 0.2;
-        g.add(body, head, earL, earR);
+        // 果冻小熊：半透明、带光泽、有脸
+        const jelly = new THREE.MeshPhysicalMaterial({
+          color: 0xffa63d, roughness: 0.12, metalness: 0,
+          clearcoat: 1.0, clearcoatRoughness: 0.08,
+          transparent: true, opacity: 0.93,
+          emissive: 0xff8a3d, emissiveIntensity: 0.2
+        });
+        const jellyLight = jelly.clone(); jellyLight.color.set(0xffd27a); jellyLight.emissive.set(0xffc870);
+        const jellyPink = jelly.clone(); jellyPink.color.set(0xff9a78); jellyPink.emissive.set(0xff7f6a);
+        const cream = new THREE.MeshStandardMaterial({ color: 0xfff0c8, roughness: 0.25, emissive: 0xffe6b0, emissiveIntensity: 0.25 });
+        const dark = new THREE.MeshStandardMaterial({ color: 0x3a1a12, roughness: 0.15 });
+        const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const cheekMat = new THREE.MeshBasicMaterial({ color: 0xff7f8f, transparent: true, opacity: 0.55 });
+        const SG = new THREE.SphereGeometry(1, 20, 16);
+        const ell = (m, sx, sy, sz, x, y, z) => {
+          const o = new THREE.Mesh(SG, m);
+          o.scale.set(sx, sy, sz); o.position.set(x, y, z); g.add(o); return o;
+        };
+        ell(jelly, 0.44, 0.50, 0.40, 0, 0.50, 0);            // 身体
+        ell(jellyLight, 0.30, 0.34, 0.20, 0, 0.46, 0.26);    // 肚子
+        ell(jelly, 0.46, 0.40, 0.40, 0, 1.12, 0);            // 头
+        [-1, 1].forEach(sx => {
+          ell(jelly, 0.15, 0.15, 0.08, sx * 0.34, 1.45, 0);        // 耳朵
+          ell(jellyLight, 0.09, 0.09, 0.05, sx * 0.34, 1.45, 0.05); // 耳朵里面
+          ell(jellyPink, 0.14, 0.19, 0.14, sx * 0.47, 0.62, 0.20);  // 手
+          ell(jellyPink, 0.17, 0.14, 0.20, sx * 0.25, 0.14, 0.30);  // 脚
+          ell(dark, 0.06, 0.07, 0.05, sx * 0.17, 1.18, 0.36);       // 眼睛
+          ell(white, 0.02, 0.02, 0.02, sx * 0.17 + 0.02, 1.21, 0.405); // 眼睛高光
+          ell(cheekMat, 0.07, 0.05, 0.02, sx * 0.30, 1.05, 0.34);   // 腮红
+        });
+        ell(cream, 0.20, 0.15, 0.12, 0, 1.05, 0.34);          // 嘴巴周围奶白
+        ell(dark, 0.05, 0.04, 0.04, 0, 1.10, 0.45);           // 鼻子
+        const smile = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI), dark);
+        smile.rotation.z = Math.PI; smile.position.set(0, 1.01, 0.455); g.add(smile);
       } else if (type === 'donut') {
         const donut = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.19, 10, 22), mat(0xffa3cc));
         donut.rotation.x = Math.PI / 2; donut.position.y = 0.23;
@@ -546,6 +594,10 @@
         top.position.y = 0.68;
         g.add(base, top);
       }
+      // 按 radius 自动缩放：模型原始占地半径 → 配置里的 radius
+      const NATIVE_R = { candy: 0.55, lolli: 0.40, gummy: 0.60, donut: 0.61, cupcake: 0.42 };
+      const cfgR = TARGET_CONFIG.find(c => c.key === type).radius;
+      g.scale.setScalar(cfgR / NATIVE_R[type]);
       g.traverse(obj => { if (obj.isMesh) obj.castShadow = true; });
       return g;
     }
@@ -604,7 +656,7 @@
             x = (Math.random() - 0.5) * spawnHalf * 2;
             z = (Math.random() - 0.5) * spawnHalf * 2;
             tries++;
-          } while (Math.hypot(x, z) < 4 && tries < 20);
+          } while (Math.hypot(x, z) < 5 && tries < 20);
 
           mesh.position.set(x, 0.02, z);
           mesh.rotation.y = Math.random() * Math.PI * 2;
@@ -740,10 +792,9 @@
       spawnItems();
 
       camCenter.set(0, 0, 0);
-      const isPortrait = window.innerHeight > window.innerWidth;
-      const portraitZoom = isPortrait ? 1.45 : 1.0;
-      camera.position.set(0, 9 * portraitZoom, 8 * portraitZoom);
-      camera.lookAt(0, 0, 0);
+      const cp0 = camParams();
+      camera.position.set(0, cp0.h, cp0.back);
+      camera.lookAt(0, cp0.lookY, -cp0.ahead);
 
       if (tipEl) tipEl.style.display = 'block';
     }
@@ -828,10 +879,7 @@
         });
 
         // 相机跟随，限制不飞出奶油围栏太多
-        const isPortrait = window.innerHeight > window.innerWidth;
-        const portraitZoom = isPortrait ? 1.45 : 1.0;
-        const camOffsetY = (9 + holeRadius * 4) * portraitZoom;
-        const camOffsetZ = (8 + holeRadius * 3.8) * portraitZoom;
+        const cp = camParams();
 
         const camMargin = 5.5;
         const targetCamX = Math.max(-PLAY_HALF + camMargin, Math.min(PLAY_HALF - camMargin, hole.position.x));
@@ -841,10 +889,13 @@
         camCenter.z = THREE.MathUtils.lerp(camCenter.z, targetCamZ, 5 * dt);
 
         camera.position.lerp(
-          new THREE.Vector3(camCenter.x, camOffsetY, camCenter.z + camOffsetZ),
+          new THREE.Vector3(camCenter.x, cp.h, camCenter.z + cp.back),
           5 * dt
         );
-        camera.lookAt(camCenter.x, 0, camCenter.z);
+        camera.lookAt(camCenter.x, cp.lookY, camCenter.z - cp.ahead);
+
+        // 低镜头靠近南边奶油围栏时，把挡在镜头前的那一排隐藏，避免穿进奶油里
+        if (creamSouth) creamSouth.visible = !(camera.position.z > 17.5 && camera.position.y < 6.5);
       }
 
       renderer.render(scene, camera);
