@@ -343,40 +343,122 @@
       return { geo, normalTex, roughTex };
     }
 
-    // 加载新 map.png 并构建浮雕
+    // 直接把奶油图平铺在地面上（图里的立体感是画好的，不再做位移）
     const texLoader = new THREE.TextureLoader();
     texLoader.load(
-      './map.png?v=8',
+      './map.png?v=9',
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-        const { geo, normalTex, roughTex } = buildReliefMapFromImage(tex.image);
-
-        const reliefMat = new THREE.MeshStandardMaterial({
+        const mat = new THREE.MeshStandardMaterial({
           map: tex,
-          normalMap: normalTex,
-          normalScale: new THREE.Vector2(1.6, 1.6),
-          roughnessMap: roughTex,
+          emissive: 0xffffff,
+          emissiveMap: tex,
+          emissiveIntensity: 0.6,   // 提亮，避免奶油被照灰
           roughness: 1.0,
-          metalness: 0.02,
-          envMapIntensity: 0.9
+          metalness: 0.0
         });
-
-        const reliefMesh = new THREE.Mesh(geo, reliefMat);
-        reliefMesh.castShadow = true;
-        reliefMesh.receiveShadow = true;
-        reliefMesh.position.y = 0.01;
-        scene.add(reliefMesh);
-
-        // 加载完成后隐藏原来的纯色底，避免两层重叠
-        baseGround.material.color.setHex(0xfff1df);
+        const mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), mat);
+        mapMesh.rotation.x = -Math.PI / 2;
+        mapMesh.position.y = 0.01;
+        mapMesh.receiveShadow = true;
+        scene.add(mapMesh);
       },
       undefined,
-      () => {
-        console.warn('map.png 加载失败，请确认已用新3D奶油图覆盖 map.png');
-      }
+      () => { console.warn('map.png 加载失败'); }
     );
+
+    // ==========================================
+    // 真3D奶油挤花边框（像建筑物一样立在地上）
+    // ==========================================
+    (function buildCreamBorder() {
+      const BAND = 22.4;            // 边框中心线离中心的距离
+      const H = 3.0, R = 2.9;       // 挤花高度 / 底部半径
+
+      // 挤花形状：底圆润、向上收尖，再加螺旋棱纹
+      const prof = [];
+      const STEPS = 36;
+      for (let i = 0; i <= STEPS; i++) {
+        const t = i / STEPS;
+        const r = R * Math.pow(1 - t, 0.75) * (1 + 0.25 * Math.sin(t * Math.PI));
+        prof.push(new THREE.Vector2(Math.max(r, 0.0001), H * t));
+      }
+      const rosetteGeo = new THREE.LatheGeometry(prof, 56);
+      const pp = rosetteGeo.attributes.position;
+      for (let i = 0; i < pp.count; i++) {
+        const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
+        const t = y / H;
+        const r = Math.hypot(x, z);
+        const th = Math.atan2(z, x) + 1.3 * t;                   // 整体扭转
+        const k = 1 + 0.09 * Math.sin(8 * th - 9 * t) * Math.min(1, r / 0.3); // 棱纹
+        pp.setXYZ(i, r * k * Math.cos(th), y, r * k * Math.sin(th));
+      }
+      rosetteGeo.computeVertexNormals();
+
+      const creamMat = new THREE.MeshStandardMaterial({
+        color: 0xfff3d6, roughness: 0.3, metalness: 0.0,
+        emissive: 0xffe9c4, emissiveIntensity: 0.25
+      });
+      const pinkMat = new THREE.MeshStandardMaterial({
+        color: 0xff9db8, roughness: 0.3, metalness: 0.0,
+        emissive: 0xff7a9a, emissiveIntensity: 0.12
+      });
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: 0xa8dcae, roughness: 0.5, emissive: 0x7fc08a, emissiveIntensity: 0.1
+      });
+
+      const group = new THREE.Group();
+
+      // 四边的奶油底座（圆润长条）
+      const len = BAND * 2;
+      const sides = [
+        { axis: 'x', x: 0, z: -BAND }, { axis: 'x', x: 0, z: BAND },
+        { axis: 'z', x: -BAND, z: 0 }, { axis: 'z', x: BAND, z: 0 }
+      ];
+      sides.forEach(sd => {
+        const g = new THREE.CapsuleGeometry(2.3, len, 6, 20);
+        if (sd.axis === 'x') g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2);
+        g.scale(1, 0.5, 1);                    // 压扁，只保留低矮的一条
+        const m = new THREE.Mesh(g, creamMat);
+        m.position.set(sd.x, 0.7, sd.z);
+        m.castShadow = true; m.receiveShadow = true;
+        group.add(m);
+      });
+
+      // 沿四边排列的奶油花
+      function addRosette(x, z, scale, mat) {
+        const m = new THREE.Mesh(rosetteGeo, mat);
+        m.position.set(x, 1.2, z);
+        m.scale.setScalar(scale);
+        m.castShadow = true; m.receiveShadow = true;
+        group.add(m);
+        return m;
+      }
+      for (let p = -18; p <= 18.01; p += 4.5) {
+        addRosette(p, -BAND, 1, creamMat);
+        addRosette(p, BAND, 1, creamMat);
+        addRosette(-BAND, p, 1, creamMat);
+        addRosette(BAND, p, 1, creamMat);
+      }
+
+      // 四角：粉色大玫瑰 + 绿叶
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+        const cx = sx * BAND, cz = sz * BAND;
+        addRosette(cx, cz, 1.3, pinkMat);
+        for (let i = 0; i < 3; i++) {
+          const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), leafMat);
+          leaf.scale.set(1.5, 0.18, 0.75);
+          const a = Math.atan2(-sz, -sx) + (i - 1) * 0.9;   // 朝向场内
+          leaf.position.set(cx + Math.cos(a) * 3.6, 1.3, cz + Math.sin(a) * 3.6);
+          leaf.rotation.y = -a;
+          leaf.castShadow = true;
+          group.add(leaf);
+        }
+      });
+
+      scene.add(group);
+    })();
 
     // ==========================================
     // 黑洞
